@@ -1,0 +1,196 @@
+/* =====================================================================
+ * KaryawanHub — LOGIKA ABSENSI SELFIE + GPS, MONITORING HARIAN
+ * ===================================================================== */
+var CC = CC || {}; CC.A = CC.A || {}; CC.SEMUA = CC.SEMUA || ['admin', 'atasan', 'karyawan', 'manajemen'];
+
+CC.STATUS_HADIR = { 'Hadir': 1, 'Terlambat': 1, 'Pulang Cepat': 1, 'Dinas Luar': 1 };
+
+CC.jarak = function (lat1, lng1, lat2, lng2) {   // meter (haversine)
+  var R = 6371000, r = Math.PI / 180, dLat = (lat2 - lat1) * r, dLng = (lng2 - lng1) * r;
+  var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return Math.round(2 * R * Math.asin(Math.sqrt(a)));
+};
+CC.absensiBulan = function (ym) { return CC.env.db.where('Absensi', 'Periode', ym); };
+CC.absenHari = function (kid, tgl) { return CC.absensiBulan(tgl.slice(0, 7)).filter(function (a) { return a.KaryawanID === kid && a.Tanggal === tgl; })[0] || null; };
+CC.pengajuanPada = function (kid, tgl) {
+  return CC.env.db.all('Pengajuan').filter(function (x) { return x.KaryawanID === kid && x.Status === 'Disetujui' && x.Jenis !== 'Lembur' && CC.dalamRentang(tgl, x.TanggalMulai, x.TanggalSelesai || x.TanggalMulai); })[0] || null;
+};
+CC.infoPenempatan = function (pen) {
+  if (!pen) return null;
+  var l = CC.env.db.get('Lokasi_Proyek', pen.LokasiID) || {};
+  return { id: pen.id, Status: pen.Status, LokasiID: pen.LokasiID, Lokasi: l.Nama || '-', Jenis: l.Jenis || pen.Status, Lat: CC.angka(l.Lat), Lng: CC.angka(l.Lng), Radius: CC.angka(l.Radius) || 100, JamMasuk: l.JamMasuk || '08:00', JamPulang: l.JamPulang || '17:00', WajibSelfie: pen.WajibSelfie !== false, Alamat: l.Alamat || '' };
+};
+
+CC.A['absen.status'] = ({
+  roles: ['admin', 'atasan', 'karyawan'],
+  fn: function (ctx) {
+    var kid = ctx.u.kid; if (!kid) throw CC.galat('VALIDATION', 'Akun Anda belum terhubung ke data karyawan.');
+    var db = CC.env.db, k = db.get('Karyawan', kid), hari = CC.tgl();
+    var riwayat = CC.absensiBulan(hari.slice(0, 7)).concat(hari.slice(8) < '08' ? CC.absensiBulan(CC.periodeSebelum(hari.slice(0, 7))) : [])
+      .filter(function (a) { return a.KaryawanID === kid; }).sort(function (a, b) { return String(b.Tanggal).localeCompare(String(a.Tanggal)); }).slice(0, 7)
+      .map(function (a) { var l = db.get('Lokasi_Proyek', a.LokasiID); return { Tanggal: a.Tanggal, JamMasuk: a.JamMasuk || '', JamPulang: a.JamPulang || '', Status: a.Status, Lokasi: l ? l.Nama : '-', Anomali: a.Anomali || '' }; });
+    var hi = CC.absenHari(kid, hari);
+    return {
+      tanggal: hari, terblokir: !!CC.aksesTerblokir(k), penempatan: CC.infoPenempatan(CC.penempatanPada(kid, hari)),
+      hariIni: hi ? { JamMasuk: hi.JamMasuk || '', JamPulang: hi.JamPulang || '', Status: hi.Status, JarakMasuk: hi.JarakMasuk, Anomali: hi.Anomali || '' } : null,
+      pengajuan: (function () { var x = CC.pengajuanPada(kid, hari); return x ? x.Jenis : ''; })(),
+      riwayat: riwayat, akurasiMaks: CC.setAngka('AKURASI_MAKS'), toleransi: CC.setAngka('TOLERANSI_TERLAMBAT')
+    };
+  }
+});
+
+CC.A['absen.kirim'] = ({
+  roles: ['admin', 'atasan', 'karyawan'], tulis: true,
+  fn: function (ctx, p) {
+    var kid = ctx.u.kid; if (!kid) throw CC.galat('VALIDATION', 'Akun Anda belum terhubung ke data karyawan.');
+    var db = CC.env.db, k = db.get('Karyawan', kid), now = CC.env.now(), server = now, offline = false;
+    /* absen offline: dicatat di perangkat saat tanpa sinyal, dikirim kemudian (maks. 24 jam) → selalu ditinjau HRD */
+    if (p.offline && p.waktuPerangkat) { var wp = new Date(CC.angka(p.waktuPerangkat)), sel = now.getTime() - wp.getTime(); if (sel > 0 && sel < 24 * 36e5) { offline = true; now = wp; } else throw CC.galat('VALIDATION', 'Absen offline kedaluwarsa (lebih dari 24 jam).'); }
+    var hari = CC.tgl(now), jam = CC.jam(now);
+    if (!k || k.Aktif === false || CC.aksesTerblokir(k)) throw CC.galat('FORBIDDEN', 'Akses absensi Anda sudah dinonaktifkan.');
+    var pen = CC.penempatanPada(kid, hari); if (!pen) throw CC.galat('VALIDATION', 'Anda belum memiliki penempatan untuk hari ini. Hubungi HRD.');
+    var info = CC.infoPenempatan(pen), jenis = p.jenis === 'pulang' ? 'pulang' : 'masuk', ada = CC.absenHari(kid, hari);
+    if (jenis === 'masuk' && ada && ada.JamMasuk) throw CC.galat('CONFLICT', 'Anda sudah absen masuk hari ini pukul ' + ada.JamMasuk + '.');
+    if (jenis === 'pulang' && (!ada || !ada.JamMasuk)) throw CC.galat('CONFLICT', 'Absen masuk dulu sebelum absen pulang.');
+    if (jenis === 'pulang' && ada.JamPulang) throw CC.galat('CONFLICT', 'Anda sudah absen pulang hari ini pukul ' + ada.JamPulang + '.');
+
+    var lat = CC.angka(p.lat), lng = CC.angka(p.lng), akurasi = CC.angka(p.akurasi), adaGps = !!(lat || lng);
+    if (info.WajibSelfie) {
+      if (!adaGps) throw CC.galat('VALIDATION', 'Lokasi GPS wajib aktif untuk absensi di penempatan ini.');
+      if (!/^data:image\/(jpeg|png|webp);base64,/.test(String(p.foto || ''))) throw CC.galat('VALIDATION', 'Selfie wajib diambil langsung dari kamera.');
+      if (String(p.foto).length > 1400000) throw CC.galat('VALIDATION', 'Ukuran foto terlalu besar. Coba ulangi.');
+    }
+    var jarak = adaGps ? CC.jarak(lat, lng, info.Lat, info.Lng) : null, alasan = [];
+    if (adaGps && jarak > info.Radius) alasan.push('Di luar radius (' + jarak + ' m)');
+    if (adaGps && akurasi > CC.setAngka('AKURASI_MAKS')) alasan.push('Akurasi GPS rendah (±' + Math.round(akurasi) + ' m)');
+    if (info.WajibSelfie && !adaGps) alasan.push('GPS tidak tersedia');
+    if (offline) alasan.push('Absen offline, terkirim ' + CC.tgl(server).slice(5) + ' ' + CC.jam(server));
+    else if (p.waktuPerangkat && Math.abs(CC.angka(p.waktuPerangkat) - now.getTime()) > 10 * 6e4) alasan.push('Jam perangkat berbeda >10 menit');
+    if (p.mock) alasan.push('Terdeteksi lokasi tiruan');
+    /* lonjakan lokasi: bandingkan dengan titik absen sebelumnya */
+    var titikLalu = null;
+    if (jenis === 'pulang' && ada && ada.LatMasuk) titikLalu = { lat: ada.LatMasuk, lng: ada.LngMasuk, t: CC.keTanggal(hari).getTime() + CC.menit(ada.JamMasuk) * 6e4 };
+    if (titikLalu && adaGps) {
+      var km = CC.jarak(lat, lng, titikLalu.lat, titikLalu.lng) / 1000, jamSelisih = Math.max((now.getTime() - titikLalu.t) / 36e5, 1 / 60);
+      if (km / jamSelisih > CC.setAngka('KECEPATAN_MAKS') && km > 2) alasan.push('Lonjakan lokasi (' + Math.round(km) + ' km)');
+    }
+    var foto = info.WajibSelfie && p.foto ? CC.env.simpanFoto(p.foto, kid + '_' + hari + '_' + jenis) : '';
+    var anomali = alasan.join('; ');
+
+    if (jenis === 'masuk') {
+      var telat = Math.max(0, CC.menit(jam) - CC.menit(info.JamMasuk)), status = telat > CC.setAngka('TOLERANSI_TERLAMBAT') ? 'Terlambat' : 'Hadir';
+      var rec = { id: CC.id('ABS'), KaryawanID: kid, Tanggal: hari, Periode: hari.slice(0, 7), JamMasuk: jam, LatMasuk: lat || '', LngMasuk: lng || '', JarakMasuk: jarak === null ? '' : jarak, AkurasiMasuk: akurasi || '', FotoMasuk: foto, Status: status, MenitTerlambat: status === 'Terlambat' ? telat : 0, MenitPulangCepat: 0, LokasiID: pen.LokasiID, StatusPenempatan: pen.Status, Anomali: anomali, Ditinjau: !anomali };
+      db.insert('Absensi', [rec]);
+      if (foto) CC.tugas('LAMPIRAN', rec.id, { tabel: 'Absensi', kolom: 'FotoMasuk', fileId: foto });
+      ada = rec;
+    } else {
+      var cepat = Math.max(0, CC.menit(info.JamPulang) - CC.menit(jam));
+      var patch = { JamPulang: jam, LatPulang: lat || '', LngPulang: lng || '', JarakPulang: jarak === null ? '' : jarak, FotoPulang: foto, MenitPulangCepat: cepat };
+      if (anomali) { patch.Anomali = (ada.Anomali ? ada.Anomali + '; ' : '') + 'Pulang: ' + anomali; patch.Ditinjau = false; }
+      if (cepat > 0 && ada.Status === 'Hadir') patch.Status = 'Pulang Cepat';
+      db.update('Absensi', ada.id, patch);
+      if (foto) CC.tugas('LAMPIRAN', ada.id, { tabel: 'Absensi', kolom: 'FotoPulang', fileId: foto });
+      Object.keys(patch).forEach(function (x) { ada[x] = patch[x]; });
+    }
+    if (anomali) CC.notif('ABSEN_ANOMALI', CC.penerimaAdmin(), { pegawai: k.Nama, tanggal: CC.tglPanjang(hari), alasan: anomali }, ada.id);
+    return { jenis: jenis, jam: jam, status: ada.Status, jarak: jarak, anomali: anomali, lokasi: info.Lokasi };
+  }
+});
+
+/* Status harian satu karyawan (dipakai monitoring & kalender) */
+CC.statusHarian = function (k, tgl, absen, sekarang) {
+  if (absen) return absen.Status === 'Ditolak' ? 'Alfa' : absen.Status;
+  var aj = CC.pengajuanPada(k.id, tgl); if (aj) return aj.Jenis;
+  if (k.TanggalMasuk && tgl < k.TanggalMasuk) return '-';
+  if (k.TanggalKeluar && tgl > k.TanggalKeluar) return '-';
+  if (!CC.hariKerja(tgl)) return 'Libur';
+  var hari = CC.tgl(sekarang);
+  if (tgl < hari) return 'Alfa';
+  if (tgl > hari) return '-';
+  var pen = CC.infoPenempatan(CC.penempatanPada(k.id, tgl));
+  return pen && CC.jam(sekarang) > pen.JamPulang ? 'Alfa' : 'Belum Absen';
+};
+
+CC.A['monitor.hari'] = ({
+  roles: ['admin', 'atasan', 'manajemen'],
+  fn: function (ctx, p) {
+    var db = CC.env.db, now = CC.env.now(), tgl = p.tanggal || CC.tgl(now), c = CC.cakupan(ctx.u);
+    var abs = {}; CC.absensiBulan(tgl.slice(0, 7)).forEach(function (a) { if (a.Tanggal === tgl) abs[a.KaryawanID] = a; });
+    var hitung = {}, proyek = {}, rows = [];
+    CC.karyawanAktif().filter(function (k) { return (!c || c[k.id]) && (!k.TanggalKeluar || k.TanggalKeluar >= tgl); }).forEach(function (k) {
+      var a = abs[k.id], st = CC.statusHarian(k, tgl, a, now), pen = CC.infoPenempatan(CC.penempatanPada(k.id, tgl));
+      if (st === '-') return;
+      hitung[st] = (hitung[st] || 0) + 1;
+      var key = pen ? pen.Lokasi : 'Belum ditempatkan';
+      proyek[key] = proyek[key] || { lokasi: key, status: pen ? pen.Status : '-', total: 0, hadir: 0, terlambat: 0 };
+      proyek[key].total++; if (CC.STATUS_HADIR[st]) proyek[key].hadir++; if (st === 'Terlambat') proyek[key].terlambat++;
+      rows.push({ id: k.id, Nama: k.Nama, Jabatan: k.Jabatan, Divisi: k.Divisi, status: st, JamMasuk: a ? a.JamMasuk : '', JamPulang: a ? a.JamPulang : '', Lokasi: key, StatusPenempatan: pen ? pen.Status : '', Anomali: a ? a.Anomali || '' : '', absensiId: a ? a.id : '', Ditinjau: a ? a.Ditinjau !== false : true, punyaFoto: !!(a && (a.FotoMasuk || a.FotoPulang)) });
+    });
+    var wajib = rows.filter(function (r) { return r.status !== 'Libur'; }).length, hadir = rows.filter(function (r) { return CC.STATUS_HADIR[r.status]; }).length;
+    /* rekap bulan berjalan: terlambat & pulang cepat */
+    var rekap = {};
+    CC.absensiBulan(tgl.slice(0, 7)).forEach(function (a) {
+      if ((c && !c[a.KaryawanID]) || a.Tanggal > tgl) return;
+      var r = rekap[a.KaryawanID] = rekap[a.KaryawanID] || { id: a.KaryawanID, telat: 0, menitTelat: 0, cepat: 0, menitCepat: 0 };
+      if (CC.angka(a.MenitTerlambat) > 0 && a.Status === 'Terlambat') { r.telat++; r.menitTelat += CC.angka(a.MenitTerlambat); }
+      if (CC.angka(a.MenitPulangCepat) > 0) { r.cepat++; r.menitCepat += CC.angka(a.MenitPulangCepat); }
+    });
+    var rekapRows = Object.keys(rekap).map(function (id) { var k = db.get('Karyawan', id) || {}; var r = rekap[id]; r.Nama = k.Nama || id; var pen = CC.infoPenempatan(CC.penempatanPada(id, tgl)); r.Lokasi = pen ? pen.Lokasi : '-'; return r; })
+      .filter(function (r) { return r.telat || r.cepat; }).sort(function (a, b) { return b.menitTelat - a.menitTelat; });
+    var out = { tanggal: tgl, hitung: hitung, wajib: wajib, hadir: hadir, persen: wajib ? Math.round(hadir / wajib * 100) : 0, proyek: Object.keys(proyek).map(function (x) { return proyek[x]; }), rekap: rekapRows.slice(0, 50) };
+    out.rows = ctx.u.peran === 'manajemen' ? [] : rows;
+    return out;
+  }
+});
+
+CC.A['absensi.list'] = ({
+  roles: ['admin', 'atasan'],
+  fn: function (ctx, p) {
+    var db = CC.env.db, ym = p.periode || CC.periode(), c = CC.cakupan(ctx.u);
+    return CC.absensiBulan(ym).filter(function (a) { return (!c || c[a.KaryawanID]) && (!p.anomali || (a.Anomali && a.Ditinjau === false)); }).map(function (a) {
+      var k = db.get('Karyawan', a.KaryawanID) || {}, l = db.get('Lokasi_Proyek', a.LokasiID) || {};
+      return { id: a.id, KaryawanID: a.KaryawanID, Nama: k.Nama || '-', Tanggal: a.Tanggal, JamMasuk: a.JamMasuk || '', JamPulang: a.JamPulang || '', Status: a.Status, MenitTerlambat: CC.angka(a.MenitTerlambat), Lokasi: l.Nama || '-', StatusPenempatan: a.StatusPenempatan, JarakMasuk: a.JarakMasuk, Anomali: a.Anomali || '', Ditinjau: a.Ditinjau !== false, punyaFoto: !!(a.FotoMasuk || a.FotoPulang) };
+    }).sort(function (a, b) { return String(b.Tanggal).localeCompare(String(a.Tanggal)) || String(a.Nama).localeCompare(String(b.Nama)); });
+  }
+});
+
+CC.cariAbsensi = function (id) {
+  var ym = String(id).indexOf('|') > 0 ? id.split('|')[1] : null;   // id boleh "ABS-xxx|2026-12" agar tidak memindai semua bulan
+  var rid = String(id).split('|')[0];
+  var bulan = ym ? [ym] : [CC.periode(), CC.periodeSebelum(CC.periode())];
+  for (var i = 0; i < bulan.length; i++) { var r = CC.absensiBulan(bulan[i]).filter(function (a) { return a.id === rid; })[0]; if (r) return r; }
+  return null;
+};
+CC.A['absensi.tinjau'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) {
+    var a = CC.cariAbsensi(p.id + (p.periode ? '|' + p.periode : '')); if (!a) throw CC.galat('NOT_FOUND', 'Data absensi tidak ditemukan.');
+    if (CC.periodeTerkunci(a.Periode)) throw CC.galat('CONFLICT', 'Periode ' + a.Periode + ' sudah dikunci.');
+    var patch = { Ditinjau: true, Catatan: CC.teks(p.catatan, 500) };
+    if (p.keputusan === 'tolak') patch.Status = 'Ditolak';
+    CC.env.db.update('Absensi', a.id, patch);
+    CC.audit(ctx, 'tinjau_absensi', 'Absensi', a.id, { keputusan: p.keputusan, catatan: p.catatan });
+    return { ok: true };
+  }
+});
+CC.A['absensi.foto'] = ({
+  roles: ['admin', 'atasan'],
+  fn: function (ctx, p) {
+    var a = CC.cariAbsensi(p.id + (p.periode ? '|' + p.periode : '')); if (!a) throw CC.galat('NOT_FOUND', 'Data absensi tidak ditemukan.');
+    CC.pastikanLihat(ctx.u, a.KaryawanID);
+    return { masuk: a.FotoMasuk ? CC.env.bacaFoto(a.FotoMasuk) : '', pulang: a.FotoPulang ? CC.env.bacaFoto(a.FotoPulang) : '' };
+  }
+});
+CC.A['absensi.manual'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) {
+    CC.wajib(p, ['KaryawanID', 'Tanggal', 'Status']);
+    if (CC.periodeTerkunci(p.Tanggal.slice(0, 7))) throw CC.galat('CONFLICT', 'Periode sudah dikunci. Gunakan revisi payroll.');
+    var db = CC.env.db, ada = CC.absenHari(p.KaryawanID, p.Tanggal), pen = CC.penempatanPada(p.KaryawanID, p.Tanggal);
+    var d = { Status: p.Status, JamMasuk: p.JamMasuk || '', JamPulang: p.JamPulang || '', Catatan: 'Koreksi admin: ' + CC.teks(p.Catatan, 400), Ditinjau: true, MenitTerlambat: CC.angka(p.MenitTerlambat) };
+    if (ada) db.update('Absensi', ada.id, d);
+    else { d.id = CC.id('ABS'); d.KaryawanID = p.KaryawanID; d.Tanggal = p.Tanggal; d.Periode = p.Tanggal.slice(0, 7); d.LokasiID = pen ? pen.LokasiID : ''; d.StatusPenempatan = pen ? pen.Status : ''; db.insert('Absensi', [d]); }
+    CC.audit(ctx, 'koreksi_absensi', 'Absensi', ada ? ada.id : d.id, p);
+    return { ok: true };
+  }
+});
