@@ -1,7 +1,9 @@
 /* =====================================================================
  * KaryawanHub — LOGIKA PAYROLL BULANAN (proyek & standby) + SLIP GAJI
- * Uang makan = Σ(hari proyek × tarif lokasi proyek) + Σ(hari standby × tarif standby)
- * Total     = gaji pokok + tunjangan + lembur + uang makan − (terlambat + alfa + kasbon + potongan lain + pajak + iuran)
+ * Gaji      = Σ hari proyek × (gaji proyek ÷ pembagi) + Σ hari standby × (gaji standby ÷ pembagi); pembagi 30, Februari 28/29
+ * Uang makan = per hari hadir sesuai tarif lokasi & status, hanya untuk karyawan yang berhak (+ cuti standby, FPD)
+ * Total     = gaji + tunjangan + lembur + uang makan − (terlambat + cicilan kasbon + potongan lain + pajak + iuran)
+ * Kasbon    = tabel Kasbon (pokok, jumlah cicilan, cicilan/bulan, mulai periode); tiap periode dipotong 1 cicilan, dihitung dari periode sehingga hitung ulang selalu konsisten
  * ===================================================================== */
 var CC = CC || {}; CC.A = CC.A || {}; CC.SEMUA = CC.SEMUA || ['admin', 'atasan', 'karyawan', 'manajemen'];
 
@@ -20,52 +22,119 @@ CC.karyawanPeriode = function (ym) {
   });
 };
 
-/* Hitung satu slip (murni; `data` disiapkan sekali untuk seluruh periode) */
+/* Hitung satu slip (murni; `data` disiapkan sekali untuk seluruh periode) — aturan v1.1:
+ * - Setiap HARI KALENDER dalam masa kerja dibayar gaji harian = gaji bulanan status hari itu ÷ pembagi
+ *   (pembagi 30; Februari 28/29). Bulan 31 hari: hari ke-31 tetap dibayar. Hari alfa tidak dibayar.
+ * - Status hari: Proyek / Standby mengikuti penempatan; cuti, sakit, izin dibayar tarif status penempatan hari itu;
+ *   FPD dibayar tarif PROYEK.
+ * - Uang makan (hanya bila karyawan berhak untuk status itu): hari hadir (absen) sesuai tarif lokasi;
+ *   Cuti Standby = tarif lokasi penempatan; FPD = tarif proyek lokasi tujuan; cuti pulang/tahunan, sakit, izin, libur = 0. */
+/* ---------- Kasbon & cicilan (v1.2) ----------
+ * Cicilan ke-j dipotong pada periode MulaiPeriode + (j−1) bulan. Cicilan terakhir = sisa pokok.
+ * Dihitung murni dari periode (tanpa menyimpan "sudah dibayar"), jadi Hitung Ulang aman diulang. */
+CC.selisihBulan = function (a, b) { return (+String(b).slice(0, 4) - +String(a).slice(0, 4)) * 12 + (+String(b).slice(5, 7) - +String(a).slice(5, 7)); };
+CC.kasbonPada = function (kb, ym) {
+  var n = Math.max(1, CC.angka(kb.JumlahCicilan) || 1), pokok = CC.angka(kb.Pokok), per = CC.angka(kb.CicilanPerBulan) || Math.round(pokok / n);
+  var henti = kb.Status === 'Dihentikan' && kb.HentiPeriode ? String(kb.HentiPeriode) : '';
+  var efektif = henti && henti < ym ? henti : ym, kePot = CC.selisihBulan(kb.MulaiPeriode, ym) + 1, ke = Math.max(0, Math.min(CC.selisihBulan(kb.MulaiPeriode, efektif) + 1, n));
+  var cum = function (j) { return j <= 0 ? 0 : j >= n ? pokok : Math.min(pokok, per * j); };
+  var r = { id: kb.id, keperluan: kb.Keperluan || 'Kasbon', pokok: pokok, jumlah: n, perBulan: per, mulai: kb.MulaiPeriode, ke: ke, terbayar: cum(ke), sisa: Math.max(0, pokok - cum(ke)), potong: 0, ket: '' };
+  var jalan = kb.Status !== 'Dibatalkan' && kePot >= 1 && kePot <= n && !(henti && ym > henti);
+  if (jalan) r.potong = cum(kePot) - cum(kePot - 1);
+  r.status = kb.Status === 'Dibatalkan' ? 'Dibatalkan' : henti && ym > henti ? 'Dihentikan' : r.sisa <= 0 ? 'Lunas' : kePot < 1 ? 'Belum mulai' : 'Berjalan';
+  r.ket = 'Cicilan ke-' + (jalan ? kePot : ke) + ' dari ' + n + ' · sisa ' + CC.rupiah(r.sisa);
+  return r;
+};
+CC.kasbonKaryawan = function (kid) { return CC.env.db.all('Kasbon').filter(function (x) { return x.KaryawanID === kid && x.Status !== 'Dibatalkan'; }); };
+
+CC.UM_CUTI = { 'Cuti Standby': 1 };
 CC.hitungSlip = function (k, ym, data) {
-  var awal = ym + '-01', akhir = CC.akhirBulan(ym), hari = CC.tgl();
+  var db = CC.env.db, awal = ym + '-01', akhir = CC.akhirBulan(ym), hari = CC.tgl();
   var mulai = k.TanggalMasuk && k.TanggalMasuk > awal ? k.TanggalMasuk : awal;
   var selesai = k.TanggalKeluar && k.TanggalKeluar < akhir ? k.TanggalKeluar : akhir;
-  var batasAlfa = selesai < hari ? selesai : CC.tambahHari(hari, -1);   // hari ini belum dihitung alfa
-  var gaji = CC.angka(k.GajiPokok), absen = data.absensi[k.id] || {}, aj = data.pengajuan[k.id] || [];
-  var hkBulan = CC.hitungHariKerja(awal, akhir) || 1, hkMasa = CC.hitungHariKerja(mulai, selesai);
-  var gajiPro = hkMasa >= hkBulan ? gaji : Math.round(gaji * hkMasa / hkBulan);
-  var rinci = {}, hariProyek = 0, hariStandby = 0, umProyek = 0, umStandby = 0, menitTelat = 0, alfa = 0, catatan = [];
-  var toleransi = CC.setAngka('TOLERANSI_TERLAMBAT');
+  var pembagi = CC.pembagi(ym), absen = data.absensi[k.id] || {}, aj = data.pengajuan[k.id] || [];
+  var gajiP = CC.gajiStatus(k, 'Proyek'), gajiS = CC.gajiStatus(k, 'Standby');
+  var hakUM = { Proyek: k.DapatUMProyek === true, Standby: k.DapatUMStandby === true };
+  var toleransi = CC.setAngka('TOLERANSI_TERLAMBAT'), lokNama = function (id) { return (db.get('Lokasi_Proyek', id) || {}).Nama || '-'; };
   var izinPada = function (t) { return aj.filter(function (x) { return x.Jenis !== 'Lembur' && CC.dalamRentang(t, x.TanggalMulai, x.TanggalSelesai || x.TanggalMulai); })[0]; };
+  var harian = [], rinci = {}, catatan = [], c = { proyek: 0, standby: 0, hadir: 0, alfa: 0, belum: 0 }, gajiProyek = 0, gajiStandby = 0, umP = 0, umS = 0, menitTelat = 0, jumlahJenis = {};
+  var tambahUM = function (lokasiId, status, t) {
+    if (!hakUM[status]) return 0;
+    var tarif = CC.tarifPada(lokasiId, status, t);
+    if (tarif === null) { catatan.push(t + ': tarif uang makan ' + status + ' belum diatur'); return 0; }
+    var key = lokasiId + '|' + status, r = rinci[key] = rinci[key] || { lokasi: lokNama(lokasiId), status: status, hari: 0, tarif: tarif, total: 0 };
+    r.hari++; r.total += tarif; if (tarif !== r.tarif) r.tarif = 'campuran';
+    if (status === 'Proyek') umP += tarif; else umS += tarif;
+    return tarif;
+  };
   var t = mulai, jaga = 0;
   while (t <= selesai && jaga++ < 40) {
-    var a = absen[t], hadir = a && CC.STATUS_HADIR[a.Status], iz = izinPada(t);
-    if (!hadir && iz && iz.Jenis === 'Dinas Luar') hadir = true;
-    if (hadir) {
-      var pen = a && a.StatusPenempatan ? { Status: a.StatusPenempatan, LokasiID: a.LokasiID } : CC.penempatanPada(k.id, t);
-      if (!pen) { catatan.push(t + ': hadir tanpa penempatan'); }
-      else {
-        var tarif = CC.tarifPada(pen.LokasiID, pen.Status, t);
-        if (tarif === null) { tarif = 0; catatan.push(t + ': tarif ' + pen.Status + ' belum diatur'); }
-        var key = pen.LokasiID + '|' + pen.Status, l = CC.env.db.get('Lokasi_Proyek', pen.LokasiID) || {};
-        var r = rinci[key] = rinci[key] || { lokasi: l.Nama || '-', status: pen.Status, hari: 0, tarif: tarif, total: 0 };
-        r.hari++; r.total += tarif; if (tarif !== r.tarif) r.tarif = 'campuran';
-        if (pen.Status === 'Standby') { hariStandby++; umStandby += tarif; } else { hariProyek++; umProyek += tarif; }
-      }
-      if (a && a.Status === 'Terlambat') menitTelat += Math.max(0, CC.angka(a.MenitTerlambat) - toleransi);
-    } else if (t <= batasAlfa && CC.hariKerja(t) && !iz) alfa++;
+    var a = absen[t], iz = izinPada(t), pen = a && a.StatusPenempatan ? { Status: a.StatusPenempatan, LokasiID: a.LokasiID } : CC.penempatanPada(k.id, t);
+    var baris = { tgl: t, status: '', lokasi: '', gaji: 0, um: 0, ket: '' }, statusGaji = null, lokasiGaji = pen ? pen.LokasiID : '';
+    if (!pen && !(iz && iz.Jenis === 'FPD')) { baris.status = 'Tanpa penempatan'; catatan.push(t + ': tidak ada penempatan'); }
+    else if (iz) {
+      var jenis = CC.JENIS_LAMA[iz.Jenis] || iz.Jenis;
+      baris.status = jenis; jumlahJenis[jenis] = (jumlahJenis[jenis] || 0) + 1;
+      if (jenis === 'FPD') { statusGaji = 'Proyek'; lokasiGaji = iz.LokasiID || (pen && pen.LokasiID) || ''; baris.um = tambahUM(lokasiGaji, 'Proyek', t); c.hadir++; baris.ket = 'Perjalanan dinas'; }
+      else { statusGaji = pen.Status; if (CC.UM_CUTI[jenis]) baris.um = tambahUM(pen.LokasiID, pen.Status, t); }
+    } else if (a && CC.STATUS_HADIR[a.Status]) {
+      statusGaji = pen.Status; baris.status = pen.Status; c.hadir++;
+      baris.um = tambahUM(pen.LokasiID, pen.Status, t);
+      baris.ket = (a.JamMasuk || '') + (a.JamPulang ? '–' + a.JamPulang : '') + (a.Status === 'Terlambat' ? ' · telat ' + a.MenitTerlambat + ' mnt' : '');
+      if (a.Status === 'Terlambat') menitTelat += Math.max(0, CC.angka(a.MenitTerlambat) - toleransi);
+    } else if ((a && a.Status === 'Ditolak') || (t < hari && CC.hariKerja(t))) {
+      baris.status = 'Alfa'; c.alfa++; baris.ket = a ? 'Absensi ditolak' : 'Tanpa absen / izin';
+    } else if (t >= hari) {
+      baris.status = 'Belum berjalan'; c.belum++;
+    } else { statusGaji = pen.Status; baris.status = pen.Status; baris.ket = 'Libur'; }
+    if (statusGaji) {
+      var g = (statusGaji === 'Proyek' ? gajiP : gajiS) / pembagi;
+      baris.gaji = g; baris.lokasi = lokNama(lokasiGaji);
+      if (statusGaji === 'Proyek') { gajiProyek += g; c.proyek++; } else { gajiStandby += g; c.standby++; }
+    } else if (pen) baris.lokasi = lokNama(pen.LokasiID);
+    harian.push(baris);
     t = CC.tambahHari(t, 1);
   }
-  var jamLembur = aj.filter(function (x) { return x.Jenis === 'Lembur'; }).reduce(function (s, x) { return s + CC.angka(x.Durasi); }, 0);
-  var lembur = Math.round(gaji / 173 * CC.setAngka('LEMBUR_FAKTOR') * jamLembur);
-  var komp = data.komponen[k.id] || [], jumlah = function (jenis) { return komp.filter(function (c) { return jenis.indexOf(c.Jenis) > -1; }).reduce(function (s, c) { return s + CC.angka(c.Nominal); }, 0); };
-  var tunjangan = CC.angka(k.TunjanganTetap) + jumlah(['Tunjangan Tetap', 'Tunjangan Tidak Tetap']);
-  var kasbon = jumlah(['Kasbon']), potLain = jumlah(['Potongan']);
-  var potTelat = menitTelat * CC.setAngka('POT_PER_MENIT'), potAlfa = Math.round(gaji / hkBulan * alfa);
-  var bruto = gajiPro + tunjangan + lembur + umProyek + umStandby;
-  var pajak = Math.round(bruto * CC.setAngka('PAJAK_PERSEN') / 100), iuran = Math.round(gajiPro * CC.setAngka('IURAN_PERSEN') / 100);
+  /* lembur: jam × (gaji bulanan status hari itu ÷ 173) × faktor */
+  var jamLembur = 0, lembur = 0;
+  aj.filter(function (x) { return x.Jenis === 'Lembur'; }).forEach(function (x) {
+    var pl = CC.penempatanPada(k.id, x.TanggalMulai), gb = CC.gajiStatus(k, pl ? pl.Status : 'Standby');
+    jamLembur += CC.angka(x.Durasi); lembur += gb / 173 * CC.setAngka('LEMBUR_FAKTOR') * CC.angka(x.Durasi);
+  });
+  lembur = Math.round(lembur);
+  /* tunjangan & potongan */
+  var komp = (data.komponen[k.id] || []).slice(), tunj = [], kasbon = 0, potLain = 0, kasbonRinci = [], potLainRinci = [];
+  (data.kasbon[k.id] || []).forEach(function (kb) { var r = CC.kasbonPada(kb, ym); if (r.potong > 0) { kasbon += r.potong; kasbonRinci.push(r); } });
+  if (CC.angka(k.TunjanganTetap)) komp.unshift({ Jenis: 'Tunjangan', Nama: 'Tunjangan tetap', Basis: 'Bulanan', Nominal: k.TunjanganTetap });
+  komp.forEach(function (x) {
+    var jenis = /^Tunjangan/.test(x.Jenis) ? 'Tunjangan' : x.Jenis, nom = CC.angka(x.Nominal);
+    if (jenis === 'Kasbon') { kasbon += nom; kasbonRinci.push({ id: x.id, keperluan: x.Nama || 'Kasbon', pokok: nom, jumlah: 1, perBulan: nom, ke: 1, terbayar: nom, sisa: 0, potong: nom, ket: 'Kasbon sekali potong' }); return; }   // kasbon lama (v1.0/1.1)
+    if (jenis === 'Potongan') { potLain += nom; potLainRinci.push({ nama: x.Nama || 'Potongan lain', ket: x.Berulang === true ? 'Potongan tetap tiap bulan' : 'Potongan periode ini', nominal: nom }); return; }
+    var basis = x.Basis || (x.Jenis === 'Tunjangan Tidak Tetap' ? 'Sekali' : 'Bulanan'), qty = 1;
+    if (basis === 'Per hari hadir') qty = c.hadir; else if (basis === 'Per hari proyek') qty = c.proyek; else if (basis === 'Per hari standby') qty = c.standby;
+    if (qty) tunj.push({ nama: x.Nama || 'Tunjangan', basis: basis, qty: qty, nominal: nom, total: nom * qty });
+  });
+  var tunjangan = tunj.reduce(function (s2, x) { return s2 + x.total; }, 0);
+  gajiProyek = Math.round(gajiProyek); gajiStandby = Math.round(gajiStandby);
+  var potTelat = menitTelat * CC.setAngka('POT_PER_MENIT');
+  var bruto = gajiProyek + gajiStandby + tunjangan + lembur + umP + umS;
+  var pajak = Math.round(bruto * CC.setAngka('PAJAK_PERSEN') / 100), iuran = Math.round((gajiProyek + gajiStandby) * CC.setAngka('IURAN_PERSEN') / 100);
+  /* keterangan tiap potongan (tampil di slip) */
+  var potongan = [];
+  if (potTelat) potongan.push({ nama: 'Terlambat', ket: menitTelat + ' menit di luar toleransi ' + toleransi + ' menit × ' + CC.rupiah(CC.setAngka('POT_PER_MENIT')), nominal: potTelat });
+  kasbonRinci.forEach(function (x) { potongan.push({ nama: 'Kasbon — ' + x.keperluan, ket: x.ket, nominal: x.potong }); });
+  potLainRinci.forEach(function (x) { potongan.push(x); });
+  if (pajak) potongan.push({ nama: 'Pajak', ket: CC.setAngka('PAJAK_PERSEN') + '% dari pendapatan ' + CC.rupiah(bruto), nominal: pajak });
+  if (iuran) potongan.push({ nama: 'Iuran (BPJS)', ket: CC.setAngka('IURAN_PERSEN') + '% dari gaji pokok ' + CC.rupiah(gajiProyek + gajiStandby), nominal: iuran });
   return {
     id: CC.slipId(ym, k.id), PeriodeID: ym, KaryawanID: k.id, Nama: k.Nama, Jabatan: k.Jabatan || '', Divisi: k.Divisi || '',
-    HariProyek: hariProyek, HariStandby: hariStandby, UangMakanProyek: umProyek, UangMakanStandby: umStandby,
-    RincianLokasi: JSON.stringify({ lokasi: Object.keys(rinci).map(function (x) { return rinci[x]; }), catatan: catatan.slice(0, 20), komponen: komp.map(function (c) { return { Jenis: c.Jenis, Nama: c.Nama, Nominal: CC.angka(c.Nominal) }; }), hariKerja: hkBulan }),
-    GajiPokok: gajiPro, Tunjangan: tunjangan, JamLembur: jamLembur, Lembur: lembur, MenitTerlambat: menitTelat, PotTerlambat: potTelat, HariAlfa: alfa, PotAlfa: potAlfa,
+    Pembagi: pembagi, HariDibayar: c.proyek + c.standby, GajiProyek: gajiProyek, GajiStandby: gajiStandby,
+    HariProyek: c.proyek, HariStandby: c.standby, UangMakanProyek: umP, UangMakanStandby: umS,
+    RincianLokasi: JSON.stringify({ lokasi: Object.keys(rinci).map(function (x) { return rinci[x]; }), tunjangan: tunj, potongan: potongan, kasbon: kasbonRinci, harian: harian.map(function (h) { return [h.tgl.slice(8), h.status, h.lokasi, Math.round(h.gaji), h.um, h.ket]; }),
+      catatan: catatan.slice(0, 20), tarifGaji: { proyek: gajiP, standby: gajiS }, hakUM: hakUM, jenis: jumlahJenis, hadir: c.hadir, belum: c.belum }),
+    GajiPokok: gajiProyek + gajiStandby, Tunjangan: tunjangan, JamLembur: jamLembur, Lembur: lembur, MenitTerlambat: menitTelat, PotTerlambat: potTelat, HariAlfa: c.alfa, PotAlfa: 0,
     Kasbon: kasbon, PotLain: potLain, Pajak: pajak, Iuran: iuran,
-    Total: bruto - potTelat - potAlfa - kasbon - potLain - pajak - iuran
+    Total: bruto - potTelat - kasbon - potLain - pajak - iuran
   };
 };
 
@@ -79,7 +148,8 @@ CC.dataPeriode = function (ym) {
     (pengajuan[x.KaryawanID] = pengajuan[x.KaryawanID] || []).push(x);
   });
   db.all('Komponen_Gaji').forEach(function (c) { if (c.Berulang === true || c.Periode === ym) (komponen[c.KaryawanID] = komponen[c.KaryawanID] || []).push(c); });
-  return { absensi: absensi, pengajuan: pengajuan, komponen: komponen };
+  var kasbon = {}; db.all('Kasbon').forEach(function (x) { if (x.Status !== 'Dibatalkan') (kasbon[x.KaryawanID] = kasbon[x.KaryawanID] || []).push(x); });
+  return { absensi: absensi, pengajuan: pengajuan, komponen: komponen, kasbon: kasbon };
 };
 
 CC.A['payroll.hitung'] = ({
@@ -117,7 +187,7 @@ CC.rekapPeriode = function (ym, status) {
 CC.barisSlip = function (s) {
   var r = {}; Object.keys(s).forEach(function (k) { if (k.charAt(0) !== '_') r[k] = s[k]; });
   try { r.rincian = JSON.parse(s.RincianLokasi || '{}'); } catch (e) { r.rincian = {}; }
-  delete r.RincianLokasi; ['HariProyek', 'HariStandby', 'UangMakanProyek', 'UangMakanStandby', 'GajiPokok', 'Tunjangan', 'JamLembur', 'Lembur', 'MenitTerlambat', 'PotTerlambat', 'HariAlfa', 'PotAlfa', 'Kasbon', 'PotLain', 'Pajak', 'Iuran', 'Total', 'Revisi'].forEach(function (k) { r[k] = CC.angka(r[k]); });
+  delete r.RincianLokasi; ['Pembagi', 'HariDibayar', 'GajiProyek', 'GajiStandby', 'HariProyek', 'HariStandby', 'UangMakanProyek', 'UangMakanStandby', 'GajiPokok', 'Tunjangan', 'JamLembur', 'Lembur', 'MenitTerlambat', 'PotTerlambat', 'HariAlfa', 'PotAlfa', 'Kasbon', 'PotLain', 'Pajak', 'Iuran', 'Total', 'Revisi'].forEach(function (k) { r[k] = CC.angka(r[k]); });
   r.potongan = r.PotTerlambat + r.PotAlfa + r.Kasbon + r.PotLain + r.Pajak + r.Iuran;
   var k = CC.env.db.get('Karyawan', s.KaryawanID); var pen = CC.penempatanPada(s.KaryawanID, CC.akhirBulan(s.PeriodeID) < CC.tgl() ? CC.akhirBulan(s.PeriodeID) : CC.tgl());
   r.statusPenempatan = pen ? pen.Status : '-'; var l = pen ? CC.env.db.get('Lokasi_Proyek', pen.LokasiID) : null; r.lokasi = l ? l.Nama : '-';
@@ -210,7 +280,7 @@ CC.A['komponen.list'] = ({
   fn: function (ctx, p) {
     var db = CC.env.db, ym = p.periode || CC.periode();
     return db.all('Komponen_Gaji').filter(function (c) { return c.Berulang === true || c.Periode === ym; }).map(function (c) {
-      var k = db.get('Karyawan', c.KaryawanID) || {}; return { id: c.id, KaryawanID: c.KaryawanID, Nama: k.Nama || '-', Jenis: c.Jenis, Keterangan: c.Nama, Nominal: CC.angka(c.Nominal), Periode: c.Periode || '', Berulang: c.Berulang === true };
+      var k = db.get('Karyawan', c.KaryawanID) || {}; var jenis = /^Tunjangan/.test(c.Jenis) ? 'Tunjangan' : c.Jenis; return { id: c.id, KaryawanID: c.KaryawanID, Nama: k.Nama || '-', Jenis: jenis, Keterangan: c.Nama, Basis: jenis === 'Tunjangan' ? (c.Basis || (c.Jenis === 'Tunjangan Tidak Tetap' ? 'Sekali' : 'Bulanan')) : '', Nominal: CC.angka(c.Nominal), Periode: c.Periode || '', Berulang: c.Berulang === true };
     });
   }
 });
@@ -218,14 +288,19 @@ CC.A['komponen.simpan'] = ({
   roles: ['admin'], tulis: true,
   fn: function (ctx, p) {
     CC.wajib(p, ['KaryawanID', 'Jenis', 'Nominal']);
-    if (['Tunjangan Tetap', 'Tunjangan Tidak Tetap', 'Potongan', 'Kasbon'].indexOf(p.Jenis) < 0) throw CC.galat('VALIDATION', 'Jenis komponen tidak dikenal.');
-    var berulang = p.Berulang === true || p.Berulang === 'true', ym = berulang ? '' : (p.Periode || CC.periode());
+    if (p.Jenis === 'Kasbon') throw CC.galat('VALIDATION', 'Kasbon dikelola di tab Kasbon (lengkap dengan cicilan dan sisa).', { Jenis: 'Pakai tab Kasbon' });
+    if (CC.JENIS_KOMPONEN.indexOf(p.Jenis) < 0) throw CC.galat('VALIDATION', 'Jenis komponen tidak dikenal.', { Jenis: 'Pilih jenis' });
+    var basis = p.Jenis === 'Tunjangan' ? (CC.BASIS.indexOf(p.Basis) > -1 ? p.Basis : 'Bulanan') : '';
+    if (p.Jenis === 'Tunjangan' && !CC.teks(p.Keterangan)) throw CC.galat('VALIDATION', 'Pilih nama tunjangan.', { Keterangan: 'Wajib' });
+    /* "Sekali" (THR, kompensasi) dan kasbon selalu terikat periode; lainnya boleh berulang tiap bulan */
+    var berulang = basis !== 'Sekali' && (p.Berulang === true || p.Berulang === 'true'), ym = berulang ? '' : (p.Periode || CC.periode());
     if (ym && CC.periodeTerkunci(ym)) throw CC.galat('CONFLICT', 'Periode ' + ym + ' sudah dikunci.');
-    var d = { KaryawanID: p.KaryawanID, Jenis: p.Jenis, Nama: CC.teks(p.Keterangan, 100) || p.Jenis, Nominal: Math.abs(CC.angka(p.Nominal)), Periode: ym, Berulang: berulang };
+    var d = { KaryawanID: p.KaryawanID, Jenis: p.Jenis, Nama: CC.teks(p.Keterangan, 100) || p.Jenis, Basis: basis, Nominal: Math.abs(CC.angka(p.Nominal)), Periode: ym, Berulang: berulang };
     var db = CC.env.db; if (p.id) db.update('Komponen_Gaji', p.id, d); else { d.id = CC.id('KMP'); db.insert('Komponen_Gaji', [d]); p.id = d.id; }
     CC.audit(ctx, 'simpan_komponen', 'Komponen_Gaji', p.id, d); return { id: p.id };
   }
 });
+CC.A['komponen.opsi'] = ({ roles: ['admin'], fn: function () { return { tunjangan: CC.TUNJANGAN, basis: CC.BASIS, jenis: CC.JENIS_KOMPONEN }; } });
 CC.A['komponen.hapus'] = ({
   roles: ['admin'], tulis: true,
   fn: function (ctx, p) {
@@ -235,19 +310,77 @@ CC.A['komponen.hapus'] = ({
   }
 });
 
+/* ---------- Kasbon & cicilan (admin) ---------- */
+CC.barisKasbon = function (x, ym) {
+  var k = CC.env.db.get('Karyawan', x.KaryawanID) || {}, r = CC.kasbonPada(x, ym);
+  return { id: x.id, KaryawanID: x.KaryawanID, Nama: k.Nama || '-', Jabatan: k.Jabatan || '', Tanggal: x.Tanggal, Keperluan: x.Keperluan, Pokok: r.pokok, JumlahCicilan: r.jumlah, CicilanPerBulan: r.perBulan,
+    MulaiPeriode: x.MulaiPeriode, StatusDasar: x.Status, Catatan: x.Catatan || '', ke: r.ke, terbayar: r.terbayar, sisa: r.sisa, potongBulanIni: r.potong, status: r.status, ket: r.ket };
+};
+CC.A['kasbon.list'] = ({
+  roles: ['admin'],
+  fn: function (ctx, p) {
+    var ym = p.periode || CC.periode(), rows = CC.env.db.all('Kasbon').filter(function (x) { return x.Status !== 'Dibatalkan'; }).map(function (x) { return CC.barisKasbon(x, ym); });
+    rows.sort(function (a, b) { var u = function (r) { return r.status === 'Lunas' || r.status === 'Dihentikan' ? 1 : 0; }; return u(a) - u(b) || String(a.Nama).localeCompare(String(b.Nama)); });
+    var aktif = rows.filter(function (r) { return r.status === 'Berjalan' || r.status === 'Belum mulai'; });
+    return { periode: ym, rows: rows, ringkas: { aktif: aktif.length, sisa: aktif.reduce(function (t, r) { return t + r.sisa; }, 0), potongBulanIni: rows.reduce(function (t, r) { return t + r.potongBulanIni; }, 0) } };
+  }
+});
+CC.A['kasbon.simpan'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) {
+    CC.wajib(p, ['KaryawanID', 'Pokok', 'JumlahCicilan', 'MulaiPeriode']);
+    var db = CC.env.db, pokok = Math.abs(CC.angka(p.Pokok)), n = Math.round(CC.angka(p.JumlahCicilan)), mulai = String(p.MulaiPeriode).slice(0, 7);
+    if (!db.get('Karyawan', p.KaryawanID)) throw CC.galat('NOT_FOUND', 'Karyawan tidak ditemukan.', { KaryawanID: 'Pilih karyawan' });
+    if (pokok <= 0) throw CC.galat('VALIDATION', 'Jumlah kasbon harus lebih dari 0.', { Pokok: 'Isi jumlah kasbon' });
+    if (n < 1 || n > 60) throw CC.galat('VALIDATION', 'Jumlah cicilan 1 sampai 60 bulan.', { JumlahCicilan: '1 – 60' });
+    if (!/^\d{4}-\d{2}$/.test(mulai)) throw CC.galat('VALIDATION', 'Periode mulai tidak valid.', { MulaiPeriode: 'Pilih bulan' });
+    var per = Math.abs(CC.angka(p.CicilanPerBulan)) || Math.ceil(pokok / n);
+    var lama = p.id ? db.get('Kasbon', p.id) : null; if (p.id && !lama) throw CC.galat('NOT_FOUND', 'Kasbon tidak ditemukan.');
+    var d = { KaryawanID: p.KaryawanID, Tanggal: CC.teks(p.Tanggal) || CC.tgl(), Keperluan: CC.teks(p.Keperluan, 100) || 'Kasbon', Pokok: pokok, JumlahCicilan: n, CicilanPerBulan: per, MulaiPeriode: mulai, Catatan: CC.teks(p.Catatan, 300) };
+    if (lama) {
+      if (CC.periodeTerkunci(lama.MulaiPeriode)) { d = { Keperluan: d.Keperluan, Catatan: d.Catatan }; }   // sudah ada cicilan yang terkunci: hanya teks yang boleh diubah
+      else if (CC.periodeTerkunci(mulai)) throw CC.galat('CONFLICT', 'Periode mulai sudah dikunci. Pilih periode yang belum dikunci.', { MulaiPeriode: 'Sudah dikunci' });
+      db.update('Kasbon', lama.id, d); p.id = lama.id;
+    } else {
+      if (CC.periodeTerkunci(mulai)) throw CC.galat('CONFLICT', 'Periode mulai sudah dikunci. Pilih periode yang belum dikunci.', { MulaiPeriode: 'Sudah dikunci' });
+      d.id = CC.id('KSB'); d.Status = 'Aktif'; d.HentiPeriode = ''; d.Dibuat = CC.waktu(); db.insert('Kasbon', [d]); p.id = d.id;
+    }
+    CC.audit(ctx, lama ? 'ubah_kasbon' : 'buat_kasbon', 'Kasbon', p.id, d); return { id: p.id };
+  }
+});
+CC.A['kasbon.hentikan'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) {
+    var db = CC.env.db, x = db.get('Kasbon', p.id); if (!x) throw CC.galat('NOT_FOUND', 'Kasbon tidak ditemukan.');
+    var ym = p.periode || CC.periode();
+    db.update('Kasbon', x.id, { Status: 'Dihentikan', HentiPeriode: ym });
+    CC.audit(ctx, 'hentikan_kasbon', 'Kasbon', x.id, { sampaiPeriode: ym }); return { id: x.id };
+  }
+});
+CC.A['kasbon.hapus'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) {
+    var db = CC.env.db, x = db.get('Kasbon', p.id); if (!x) throw CC.galat('NOT_FOUND', 'Kasbon tidak ditemukan.');
+    if (CC.periodeTerkunci(x.MulaiPeriode)) throw CC.galat('CONFLICT', 'Cicilan pertama sudah masuk periode terkunci. Gunakan Hentikan.');
+    db.remove('Kasbon', x.id); CC.audit(ctx, 'hapus_kasbon', 'Kasbon', x.id, x); return { ok: true };
+  }
+});
+
 /* ---------- Slip milik sendiri ---------- */
 CC.A['slip.saya'] = ({
   roles: ['admin', 'atasan', 'karyawan'],
   fn: function (ctx, p) {
-    var kid = ctx.u.kid; if (!kid) return { rows: [] };
+    var kid = ctx.u.kid; if (!kid) return { rows: [], kasbon: [] };
     var db = CC.env.db, rows = [], ym = CC.periode();
+    /* kasbon yang masih berjalan (hanya tampil bila punya kasbon) */
+    var kasbon = CC.kasbonKaryawan(kid).map(function (x) { return CC.kasbonPada(x, ym); }).filter(function (r) { return r.status === 'Berjalan' || r.status === 'Belum mulai'; });
     for (var i = 0; i < 12; i++) {
       var per = CC.periodeSebelum(ym, i), pp = db.get('Payroll_Periode', per);
       if (!pp || pp.Status !== 'Terkunci') continue;
       var s = CC.slipBulan(per).filter(function (x) { return x.KaryawanID === kid; })[0];
       if (s) { var r = CC.barisSlip(s); r.namaPeriode = CC.namaPeriode(per); rows.push(r); }
     }
-    return { rows: rows };
+    return { rows: rows, kasbon: kasbon };
   }
 });
 CC.A['slip.detail'] = ({

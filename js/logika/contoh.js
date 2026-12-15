@@ -39,7 +39,7 @@ CC.dataContoh = function () {
     n++;
     var masuk = (2021 + (n % 4)) + '-' + ('0' + (1 + n % 12)).slice(-2) + '-0' + (1 + n % 8);
     var email = o[1].toLowerCase().split(' ')[0] + '@contoh.co.id';
-    K.push({ id: o[0], NIK: 'KH-' + masuk.slice(0, 4) + '-' + ('00' + (n * 7)).slice(-3), Nama: o[1], Email: email, NoHP: '0812' + ('000000' + (n * 734517)).slice(-8), Jabatan: o[2], Divisi: o[3], AtasanID: o[4], StatusKerja: o[8], TanggalMasuk: masuk, TanggalKeluar: '', GajiPokok: o[7], TunjanganTetap: o[3] === 'HR & Finance' ? 500000 : 300000, KuotaCuti: 12, Bank: 'BCA', NoRekening: '', Alamat: 'Jakarta', Aktif: true });
+    K.push({ id: o[0], NIK: 'KH-' + masuk.slice(0, 4) + '-' + ('00' + (n * 7)).slice(-3), Nama: o[1], Email: email, NoHP: '0812' + ('000000' + (n * 734517)).slice(-8), Jabatan: o[2], Divisi: o[3], AtasanID: o[4], StatusKerja: o[8], TanggalMasuk: masuk, TanggalKeluar: '', GajiPokok: o[7], GajiStandby: o[7], GajiProyek: Math.round(o[7] * (o[3] === 'HR & Finance' ? 1 : 1.25) / 50000) * 50000, DapatUMProyek: true, DapatUMStandby: ['KRY-RINA', 'KRY-PUTRI', 'KRY-YOGA'].indexOf(o[0]) < 0, TunjanganTetap: 0, KuotaCuti: 12, Bank: 'BCA', NoRekening: '', Alamat: 'Jakarta', Aktif: true });
     var mulaiPen = o[0] === 'KRY-AHMAD' ? CC.tambahHari(ym + '-01', 9) : masuk;
     if (o[0] === 'KRY-AHMAD') P.push({ id: 'PNM-' + n + 'A', KaryawanID: o[0], LokasiID: 'LOK-PST', Status: 'Standby', TanggalMulai: masuk, TanggalSelesai: CC.tambahHari(mulaiPen, -1), WajibSelfie: true });
     P.push({ id: 'PNM-' + n, KaryawanID: o[0], LokasiID: o[5], Status: o[6], TanggalMulai: mulaiPen, TanggalSelesai: '', WajibSelfie: o[0] !== 'KRY-YOGA' });
@@ -73,18 +73,25 @@ CC.dataContoh = function () {
     t = CC.tambahHari(t, 1);
   }
   var PJ = [
-    { id: 'PGJ-1', KaryawanID: 'KRY-SITI', Jenis: 'Cuti', TanggalMulai: CC.tambahHari(hari, 3), TanggalSelesai: CC.tambahHari(hari, 5), Durasi: 3, Alasan: 'Acara keluarga di Yogyakarta', Prioritas: 'Mendesak', Status: 'Menunggu HRD', ApproverAtasan: '', Periode: ym, Dibuat: CC.tambahHari(hari, -1) + ' 09:00:00' },
+    { id: 'PGJ-1', KaryawanID: 'KRY-SITI', Jenis: 'Cuti Tahunan', TanggalMulai: CC.tambahHari(hari, 3), TanggalSelesai: CC.tambahHari(hari, 5), Durasi: 3, Alasan: 'Acara keluarga di Yogyakarta', Prioritas: 'Mendesak', Status: 'Menunggu HRD', ApproverAtasan: '', Periode: ym, Dibuat: CC.tambahHari(hari, -1) + ' 09:00:00' },
     { id: 'PGJ-2', KaryawanID: 'KRY-RIZKY', Jenis: 'Lembur', TanggalMulai: CC.tambahHari(hari, -2), TanggalSelesai: CC.tambahHari(hari, -2), Durasi: 3, Alasan: 'Pengecoran lantai 5 harus selesai', Prioritas: 'Sedang', Status: 'Menunggu Atasan', Periode: ym, Dibuat: CC.tambahHari(hari, -2) + ' 18:10:00' },
     { id: 'PGJ-3', KaryawanID: 'KRY-DEWI', Jenis: 'Izin', TanggalMulai: CC.tambahHari(hari, 1), TanggalSelesai: CC.tambahHari(hari, 1), Durasi: 1, Alasan: 'Mengurus dokumen kependudukan', Prioritas: 'Rendah', Status: 'Menunggu Atasan', Periode: ym, Dibuat: hari + ' 07:45:00' },
     { id: 'PGJ-4', KaryawanID: 'KRY-AHMAD', Jenis: 'Lembur', TanggalMulai: ym + '-03', TanggalSelesai: ym + '-03', Durasi: 4, Alasan: 'Instalasi panel listrik', Prioritas: 'Sedang', Status: 'Disetujui', ApproverAtasan: 'Budi Santoso', ApproverHRD: 'Rina Kusuma', Periode: ym, Dibuat: ym + '-03 19:00:00' },
     { id: 'PGJ-5', KaryawanID: 'KRY-PUTRI', Jenis: 'Sakit', TanggalMulai: lalu + '-14', TanggalSelesai: lalu + '-15', Durasi: 2, Alasan: 'Demam', Prioritas: 'Sedang', Status: 'Disetujui', ApproverAtasan: 'Rina Kusuma', Periode: lalu, Dibuat: lalu + '-14 06:30:00' },
+    { id: 'PGJ-7', KaryawanID: 'KRY-HENDRA', Jenis: 'Cuti Pulang', TanggalMulai: lalu + '-08', TanggalSelesai: lalu + '-12', Durasi: 5, Alasan: 'Cuti rotasi pulang kampung', Prioritas: 'Sedang', Status: 'Disetujui', ApproverAtasan: 'Budi Santoso', ApproverHRD: 'Rina Kusuma', Periode: lalu, Dibuat: lalu + '-01 08:00:00' },
+    { id: 'PGJ-8', KaryawanID: 'KRY-FAJAR', Jenis: 'Cuti Standby', TanggalMulai: lalu + '-18', TanggalSelesai: lalu + '-19', Durasi: 2, Alasan: 'Cuti saat standby', Prioritas: 'Rendah', Status: 'Disetujui', ApproverAtasan: 'Budi Santoso', ApproverHRD: 'Rina Kusuma', Periode: lalu, Dibuat: lalu + '-10 08:00:00' },
+    { id: 'PGJ-9', KaryawanID: 'KRY-YOGA', Jenis: 'FPD', LokasiID: 'LOK-BKS', TanggalMulai: lalu + '-24', TanggalSelesai: lalu + '-26', Durasi: 3, Alasan: 'Survei gambar kerja gudang Bekasi', Prioritas: 'Sedang', Status: 'Disetujui', ApproverAtasan: 'Budi Santoso', ApproverHRD: 'Rina Kusuma', Periode: lalu, Dibuat: lalu + '-20 08:00:00' },
     { id: 'PGJ-6', KaryawanID: 'KRY-ANDI', Jenis: 'Lembur', TanggalMulai: lalu + '-20', TanggalSelesai: lalu + '-20', Durasi: 5, Alasan: 'Commissioning chiller', Prioritas: 'Mendesak', Status: 'Disetujui', ApproverAtasan: 'Budi Santoso', ApproverHRD: 'Rina Kusuma', Periode: lalu, Dibuat: lalu + '-20 20:00:00' }
   ];
+  var KSB = [{ id: 'KSB-1', KaryawanID: 'KRY-AHMAD', Tanggal: lalu + '-25', Keperluan: 'Kasbon motor', Pokok: 1500000, JumlahCicilan: 3, CicilanPerBulan: 500000, MulaiPeriode: lalu, Status: 'Aktif', HentiPeriode: '', Catatan: '', Dibuat: lalu + '-25' }];
   var KM = [
-    { id: 'KMP-1', KaryawanID: 'KRY-RIZKY', Jenis: 'Kasbon', Nama: 'Kasbon motor', Nominal: 500000, Periode: ym, Berulang: false },
-    { id: 'KMP-2', KaryawanID: 'KRY-BUDI', Jenis: 'Tunjangan Tetap', Nama: 'Tunjangan jabatan', Nominal: 1000000, Periode: '', Berulang: true },
-    { id: 'KMP-3', KaryawanID: 'KRY-ANDI', Jenis: 'Tunjangan Tidak Tetap', Nama: 'Insentif proyek', Nominal: 750000, Periode: ym, Berulang: false }
+    { id: 'KMP-2', KaryawanID: 'KRY-BUDI', Jenis: 'Tunjangan', Nama: 'Tunjangan Jabatan', Basis: 'Bulanan', Nominal: 1000000, Periode: '', Berulang: true },
+    { id: 'KMP-3', KaryawanID: 'KRY-ANDI', Jenis: 'Tunjangan', Nama: 'Tunjangan Akselerasi', Basis: 'Sekali', Nominal: 750000, Periode: ym, Berulang: false },
+    { id: 'KMP-4', KaryawanID: 'KRY-RINA', Jenis: 'Tunjangan', Nama: 'Tunjangan Jabatan', Basis: 'Bulanan', Nominal: 1500000, Periode: '', Berulang: true },
+    { id: 'KMP-5', KaryawanID: 'KRY-SITI', Jenis: 'Tunjangan', Nama: 'Tunjangan Komunikasi', Basis: 'Bulanan', Nominal: 200000, Periode: '', Berulang: true }
   ];
+  /* tunjangan kehadiran & transport per hari hadir untuk tim lapangan */
+  orang.forEach(function (o, i) { if (o[3] === 'Divisi Teknik') { KM.push({ id: 'KMP-H' + i, KaryawanID: o[0], Jenis: 'Tunjangan', Nama: 'Tunjangan Kehadiran', Basis: 'Per hari hadir', Nominal: 15000, Periode: '', Berulang: true }); KM.push({ id: 'KMP-T' + i, KaryawanID: o[0], Jenis: 'Tunjangan', Nama: 'Tunjangan Transport', Basis: 'Per hari hadir', Nominal: 20000, Periode: '', Berulang: true }); } });
   var PP = [];
   for (var i = 6; i >= 2; i--) { var per = CC.periodeSebelum(ym, i), f = 1 - i * 0.02; PP.push({ id: per, Status: 'Terkunci', TotalBiaya: Math.round(98500000 * f), TotalUangMakan: Math.round(14600000 * f), UangMakanProyek: Math.round(10800000 * f), UangMakanStandby: Math.round(3800000 * f), JumlahKaryawan: 14, Anomali: '[]', Revisi: 0, DikunciOleh: 'Rina Kusuma', DikunciPada: CC.akhirBulan(per) + ' 16:00' }); }
   var C = [
@@ -101,5 +108,5 @@ CC.dataContoh = function () {
     { id: 'JDW-1', Judul: 'Safety briefing mingguan', Jenis: 'Agenda', Tanggal: CC.tambahHari(hari, 1), JamMulai: '07:30', JamSelesai: '08:00', LokasiID: 'LOK-JKT', KaryawanID: '', Catatan: '' },
     { id: 'JDW-2', Judul: 'Audit K3 Bekasi', Jenis: 'Proyek', Tanggal: CC.tambahHari(hari, 4), JamMulai: '09:00', JamSelesai: '12:00', LokasiID: 'LOK-BKS', KaryawanID: '', Catatan: '' }
   ];
-  return { Lokasi_Proyek: L, Tarif_Uang_Makan: T, Karyawan: K, Penempatan_Karyawan: P, Kontrak: KT, Resign: R, Absensi: A, Pengajuan: PJ, Komponen_Gaji: KM, Payroll_Periode: PP, Catatan: C, Target: TG, Jadwal: J };
+  return { Lokasi_Proyek: L, Tarif_Uang_Makan: T, Karyawan: K, Penempatan_Karyawan: P, Kontrak: KT, Resign: R, Absensi: A, Pengajuan: PJ, Komponen_Gaji: KM, Kasbon: KSB, Payroll_Periode: PP, Catatan: C, Target: TG, Jadwal: J };
 };

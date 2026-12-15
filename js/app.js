@@ -11,7 +11,7 @@ var Shell = {
       (DEMO ? '<div class="banner-demo">Mode demo — data contoh tersimpan di browser ini. Isi GAS_API_URL di js/config.js untuk memakai server Anda.</div>' : '') +
       '<div class="offline" id="offline" hidden>' + ik('tak', 'xs') + ' Anda sedang offline. Absensi bisa disimpan dan dikirim otomatis saat online.</div>' +
       '<aside class="sb" aria-label="Menu utama"><div class="logo"><span class="lg">' + ik('users') + '</span><div><b>KaryawanHub</b><small>HRIS & Payroll</small></div></div><nav>' +
-      b.menu.filter(function (m) { return m.id !== 'profil'; }).map(function (m) { return '<a href="#/' + m.id + '" data-nav="' + m.id + '">' + ik(m.ikon) + '<span>' + esc(m.label) + '</span>' + (m.id === 'tugas' ? '<span class="cnt" data-badge hidden></span>' : '') + '</a>'; }).join('') +
+      b.menu.filter(function (m) { return m.id !== 'profil'; }).map(function (m) { return '<a href="#/' + m.id + '" data-nav="' + m.id + '">' + ik(m.ikon) + '<span>' + esc(m.label) + '</span>' + (m.id === 'tugas' ? '<span class="cnt" data-badge hidden></span>' : m.id === 'pengaturan' ? '<span class="cnt" data-badge-oto hidden title="Akun belum diatur otorisasinya"></span>' : '') + '</a>'; }).join('') +
       '</nav><a class="me" href="#/profil"><span class="av s">' + esc(inisial(me.nama)) + '</span><div><b>' + esc(me.nama) + '</b><small>' + esc(me.peranLabel) + '</small></div></a></aside>' +
       '<main class="main"><div class="tb"><label class="search">' + ik('search', 's') + '<input type="search" id="cariGlobal" placeholder="Cari karyawan, NIK, atau menu…" aria-label="Pencarian"></label><span class="sp"></span>' +
       '<button class="btn p" data-fab>' + ik('plus', 's') + ' Tambah</button><a class="ib" href="#/tugas" aria-label="Notifikasi">' + ik('bell') + '<span class="dot" data-badge-dot hidden></span></a><a class="av s" href="#/profil" title="Profil">' + esc(inisial(me.nama)) + '</a></div>' +
@@ -19,7 +19,7 @@ var Shell = {
       '<nav class="bn" aria-label="Navigasi bawah">' + nav.map(function (id) {
         if (id === '+') return '<div class="fab-c"><button class="fab" data-fab aria-label="Aksi cepat">' + ik('plus') + '</button></div>';
         if (!b.menu.some(function (m) { return m.id === id; })) id = 'beranda';
-        return '<a href="#/' + id + '" data-nav="' + id + '">' + ik(ikonMenu[id] || 'home') + '<span>' + (Shell.LABEL_PENDEK[id] || id) + '</span>' + (id === 'tugas' ? '<span class="dot" data-badge hidden></span>' : '') + '</a>';
+        return '<a href="#/' + id + '" data-nav="' + id + '">' + ik(ikonMenu[id] || 'home') + '<span>' + (Shell.LABEL_PENDEK[id] || id) + '</span>' + (id === 'tugas' ? '<span class="dot" data-badge hidden></span>' : id === 'pengaturan' ? '<span class="dot" data-badge-oto hidden></span>' : '') + '</a>';
       }).join('') + '</nav>';
     document.querySelectorAll('[data-fab]').forEach(function (x) { x.onclick = AksiCepat.buka; });
     var cg = document.getElementById('cariGlobal');
@@ -36,6 +36,8 @@ var Shell = {
     var n = Sesi.boot && Sesi.boot.badge ? Sesi.boot.badge.tugas : 0;
     document.querySelectorAll('[data-badge]').forEach(function (x) { x.hidden = !n; x.textContent = n > 9 ? '9+' : n; });
     document.querySelectorAll('[data-badge-dot]').forEach(function (x) { x.hidden = !n; });
+    var o = Sesi.boot && Sesi.boot.badge ? Sesi.boot.badge.otorisasi || 0 : 0;   // admin: jumlah akun yang belum diatur otorisasinya
+    document.querySelectorAll('[data-badge-oto]').forEach(function (x) { x.hidden = !o; x.textContent = x.classList.contains('cnt') ? (o > 9 ? '9+' : o) : ''; });
   },
   kerangka: function (j) {
     var s = function (h, w) { return '<div class="skel" style="height:' + h + 'px;' + (w ? 'width:' + w : '') + '"></div>'; };
@@ -56,7 +58,7 @@ var AksiCepat = {
   buka: function () {
     var p = Sesi.punya.bind(Sesi), item = [];
     if (p('absen')) item.push(['camera', 't-blue', 'Absen Selfie', 'Masuk atau pulang dengan selfie & GPS', function () { Router.ke('absen'); }]);
-    if (p('tugas')) { item.push(['calendar', 't-orange', 'Ajukan Cuti / Izin / Sakit', 'Masuk ke atasan dan HRD', function () { formPengajuan('Cuti'); }]); item.push(['clock', 't-sky', 'Ajukan Lembur', 'Jam lembur masuk ke payroll', function () { formPengajuan('Lembur'); }]); }
+    if (p('tugas')) { item.push(['calendar', 't-orange', 'Ajukan Cuti / Sakit / Izin / FPD', 'Masuk ke atasan dan HRD', function () { formPengajuan('Cuti Tahunan'); }]); item.push(['clock', 't-sky', 'Ajukan Lembur', 'Jam lembur masuk ke payroll', function () { formPengajuan('Lembur'); }]); }
     if (p('karyawan')) item.push(['badge', 't-green', 'Tambah Karyawan', 'Data, penempatan & akun', function () { formKaryawan(); }]);
     if (Sesi.peran() === 'admin' || Sesi.peran() === 'atasan') item.push(['calendar', 't-pink', 'Tambah Jadwal', 'Agenda di kalender kerja', function () { formJadwal(); }]);
     if (p('catatan')) item.push(['note', 't-ungu', 'Catatan Cepat', 'Catatan internal per karyawan', function () { Router.ke('catatan'); }]);

@@ -34,33 +34,60 @@ CC.htmlKontrak = function (kt, k) {
     '<p>Kedua pihak sepakat mengikatkan diri dalam perjanjian kerja dengan ketentuan sebagai berikut:</p>' +
     '<p class="pasal">Pasal 1 — Jabatan dan Penempatan</p><p>PIHAK KEDUA dipekerjakan sebagai <b>' + CC.esc(k.Jabatan) + '</b> pada divisi ' + CC.esc(k.Divisi) + ', dan bersedia ditempatkan di lokasi proyek maupun standby sesuai penugasan PIHAK PERTAMA.</p>' +
     '<p class="pasal">Pasal 2 — Jangka Waktu</p><p>' + (pkwtt ? 'Perjanjian ini berlaku sejak ' + CC.tglPanjang(kt.TanggalMulai) + ' untuk waktu tidak tertentu.' : 'Perjanjian ini berlaku sejak ' + CC.tglPanjang(kt.TanggalMulai) + ' sampai dengan ' + CC.tglPanjang(kt.TanggalAkhir) + '.') + '</p>' +
-    '<p class="pasal">Pasal 3 — Upah dan Fasilitas</p><p>PIHAK KEDUA menerima gaji pokok sebesar <b>' + CC.rupiah(kt.GajiPokok) + '</b> per bulan, ditambah uang makan harian sesuai status penempatan (proyek atau standby), lembur, dan tunjangan sesuai kebijakan perusahaan, dikurangi potongan yang berlaku.</p>' +
+    '<p class="pasal">Pasal 3 — Upah dan Fasilitas</p><p>PIHAK KEDUA menerima upah bulanan sesuai status penempatan: <b>gaji proyek ' + CC.rupiah(kt.GajiProyek || kt.GajiPokok) + '</b> dan <b>gaji standby ' + CC.rupiah(kt.GajiStandby || kt.GajiPokok) + '</b> per bulan, dibayar harian sebesar gaji bulanan dibagi 30 (Februari dibagi jumlah hari Februari) untuk setiap hari kalender sesuai status penempatan pada hari tersebut. Uang makan, tunjangan, dan lembur diberikan sesuai kebijakan perusahaan, dikurangi potongan yang berlaku.</p>' +
     '<p class="pasal">Pasal 4 — Waktu Kerja dan Absensi</p><p>PIHAK KEDUA wajib mematuhi jam kerja lokasi penempatan dan melakukan absensi melalui aplikasi KaryawanHub (selfie dan lokasi GPS) sesuai ketentuan.</p>' +
     '<p class="pasal">Pasal 5 — Berakhirnya Perjanjian</p><p>Perjanjian berakhir sesuai jangka waktu, atas kesepakatan bersama, atau karena pengunduran diri dengan pemberitahuan tertulis paling lambat 30 hari sebelumnya.</p>' +
     '<p class="pasal">Pasal 6 — Penutup</p><p>Hal-hal yang belum diatur mengikuti Peraturan Perusahaan dan peraturan perundang-undangan ketenagakerjaan yang berlaku.</p>' +
     CC.ttd({ nama: k.Nama, jabatan: 'PIHAK KEDUA' }, { nama: pihak1.nama, jabatan: 'PIHAK PERTAMA' }));
 };
 
+/* Slip 1 halaman A4: pendapatan | potongan berdampingan, baris bernilai 0 disembunyikan, tiap potongan berketerangan,
+ * rincian harian dipadatkan menjadi dua kolom berdampingan. Hanya tabel (konverter HTML→PDF Google tidak mendukung flex/grid). */
 CC.htmlSlip = function (s) {
-  var r = s.rincian || {}, baris = function (a, b, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + a + '</td><td class="r">' + b + '</td></tr>'; };
-  var pend = baris('Gaji pokok', CC.rupiah(s.GajiPokok)) + (s.Tunjangan ? baris('Tunjangan', CC.rupiah(s.Tunjangan)) : '');
-  (r.lokasi || []).forEach(function (l) { pend += baris('Uang makan ' + l.status.toLowerCase() + ' — ' + CC.esc(l.lokasi) + '<br><span class="muted">' + l.hari + ' hari × ' + (l.tarif === 'campuran' ? 'tarif campuran' : CC.rupiah(l.tarif)) + '</span>', CC.rupiah(l.total)); });
-  if (s.Lembur) pend += baris('Lembur <span class="muted">(' + s.JamLembur + ' jam)</span>', CC.rupiah(s.Lembur));
-  var pot = '';
-  if (s.PotTerlambat) pot += baris('Terlambat <span class="muted">(' + s.MenitTerlambat + ' menit)</span>', '-' + CC.rupiah(s.PotTerlambat));
-  if (s.PotAlfa) pot += baris('Alfa <span class="muted">(' + s.HariAlfa + ' hari)</span>', '-' + CC.rupiah(s.PotAlfa));
-  if (s.Kasbon) pot += baris('Kasbon', '-' + CC.rupiah(s.Kasbon));
-  if (s.PotLain) pot += baris('Potongan lain', '-' + CC.rupiah(s.PotLain));
-  if (s.Pajak) pot += baris('Pajak', '-' + CC.rupiah(s.Pajak));
-  if (s.Iuran) pot += baris('Iuran (BPJS)', '-' + CC.rupiah(s.Iuran));
-  return CC.dok('<h1>Slip Gaji</h1><div class="no">Periode ' + CC.namaPeriode(s.PeriodeID) + (s.Revisi ? ' · Revisi ' + s.Revisi : '') + '</div>' +
-    '<table style="margin-bottom:10px"><tr><td style="width:20%">Nama</td><td>: <b>' + CC.esc(s.Nama) + '</b></td><td style="width:20%">NIK</td><td>: ' + CC.esc(s.NIK || '-') + '</td></tr>' +
-    '<tr><td>Jabatan</td><td>: ' + CC.esc(s.Jabatan) + '</td><td>Divisi</td><td>: ' + CC.esc(s.Divisi) + '</td></tr>' +
-    '<tr><td>Hari proyek</td><td>: ' + s.HariProyek + ' hari</td><td>Hari standby</td><td>: ' + s.HariStandby + ' hari</td></tr></table>' +
-    '<table class="g"><tr><th>Pendapatan</th><th class="r">Jumlah</th></tr>' + pend + '</table><br>' +
-    (pot ? '<table class="g"><tr><th>Potongan</th><th class="r">Jumlah</th></tr>' + pot + '</table><br>' : '') +
-    '<table>' + baris('TOTAL DITERIMA', CC.rupiah(s.Total), 'tot') + '</table>' +
-    '<p class="muted">Dokumen ini dibuat otomatis oleh sistem KaryawanHub dan sah tanpa tanda tangan basah.</p>');
+  var r = s.rincian || {}, tg = r.tarifGaji || {}, pb = s.Pembagi || 30, E = CC.esc, Rp = CC.rupiah;
+  var item = function (nama, ket, nom, min) { return '<tr><td>' + nama + (ket ? '<div class="muted">' + ket + '</div>' : '') + '</td><td class="r nw">' + (min ? '−' : '') + Rp(nom) + '</td></tr>'; };
+  var pend = '', pot = '';
+  if (s.HariProyek && CC.angka(s.GajiProyek)) pend += item('Gaji proyek', s.HariProyek + ' hari × ' + Rp(tg.proyek) + ' ÷ ' + pb, s.GajiProyek);
+  if (s.HariStandby && CC.angka(s.GajiStandby)) pend += item('Gaji standby', s.HariStandby + ' hari × ' + Rp(tg.standby) + ' ÷ ' + pb, s.GajiStandby);
+  if (!s.HariProyek && !s.HariStandby && CC.angka(s.GajiPokok)) pend += item('Gaji', '', s.GajiPokok);
+  (r.tunjangan || []).forEach(function (t) { if (!CC.angka(t.total)) return; pend += item(E(t.nama), t.basis !== 'Bulanan' && t.basis !== 'Sekali' ? t.qty + ' hari × ' + Rp(t.nominal) : '', t.total); });
+  (r.lokasi || []).forEach(function (l) { if (!CC.angka(l.total)) return; pend += item('Uang makan ' + E(String(l.status).toLowerCase()), E(l.lokasi) + ' · ' + l.hari + ' hari × ' + (l.tarif === 'campuran' ? 'tarif campuran' : Rp(l.tarif)), l.total); });
+  if (CC.angka(s.Lembur)) pend += item('Upah lembur', s.JamLembur + ' jam', s.Lembur);
+  var potRinci = r.potongan;
+  if (!potRinci) {   // slip lama (sebelum v1.2): susun dari kolom
+    potRinci = []; if (s.PotTerlambat) potRinci.push({ nama: 'Terlambat', ket: s.MenitTerlambat + ' menit', nominal: s.PotTerlambat });
+    if (s.Kasbon) potRinci.push({ nama: 'Kasbon', ket: '', nominal: s.Kasbon }); if (s.PotLain) potRinci.push({ nama: 'Potongan lain', ket: '', nominal: s.PotLain });
+    if (s.Pajak) potRinci.push({ nama: 'Pajak', ket: '', nominal: s.Pajak }); if (s.Iuran) potRinci.push({ nama: 'Iuran (BPJS)', ket: '', nominal: s.Iuran });
+  }
+  potRinci.forEach(function (x) { if (CC.angka(x.nominal)) pot += item(E(x.nama), E(x.ket || ''), x.nominal, true); });
+  if (!pot) pot = '<tr><td class="muted">Tidak ada potongan</td><td></td></tr>';
+  var bruto = CC.angka(s.Total) + CC.angka(s.PotTerlambat) + CC.angka(s.Kasbon) + CC.angka(s.PotLain) + CC.angka(s.Pajak) + CC.angka(s.Iuran);
+  var totPot = bruto - CC.angka(s.Total);
+  /* kasbon aktif: blok ringkas hanya bila ada */
+  var kb = (r.kasbon || []).filter(function (x) { return x.jumlah > 1 || x.sisa > 0; }).map(function (x) {
+    return '<tr><td>' + E(x.keperluan) + '</td><td class="r">Cicilan ke-' + x.ke + ' dari ' + x.jumlah + '</td><td class="r">Sisa kasbon <b>' + Rp(x.sisa) + '</b></td></tr>'; }).join('');
+  /* rincian harian: dua kolom berdampingan, font kecil */
+  var h = (r.harian || []), setengah = Math.ceil(h.length / 2);
+  var cel = function (x) { return x ? '<td>' + x[0] + '</td><td>' + E(x[1]) + ' · ' + E(x[2]) + '</td><td class="r">' + (x[3] ? Rp(x[3]) : '-') + '</td><td class="r">' + (x[4] ? Rp(x[4]) : '-') + '</td>' : '<td></td><td></td><td></td><td></td>'; };
+  var hr = ''; for (var i = 0; i < setengah; i++) hr += '<tr>' + cel(h[i]) + '<td class="sp"></td>' + cel(h[i + setengah]) + '</tr>';
+  var head = '<th>Tgl</th><th>Status · Lokasi</th><th class="r">Gaji</th><th class="r">UM</th>';
+  var info = '<table class="id"><tr><td class="k">Nama</td><td><b>' + E(s.Nama) + '</b></td><td class="k">NIK</td><td>' + E(s.NIK || '-') + '</td></tr>' +
+    '<tr><td class="k">Jabatan</td><td>' + E(s.Jabatan) + '</td><td class="k">Divisi</td><td>' + E(s.Divisi) + '</td></tr></table>';
+  var hariTxt = [];
+  if (s.HariProyek) hariTxt.push('Proyek ' + s.HariProyek + ' hari'); if (s.HariStandby) hariTxt.push('Standby ' + s.HariStandby + ' hari'); if (s.HariAlfa) hariTxt.push('Alfa ' + s.HariAlfa + ' hari (tidak dibayar)');
+  return '<html><head><meta charset="utf-8">' + CC.cssDok() + '<style>@page{size:A4;margin:14mm}body{font-size:9.5pt}.kop{margin-bottom:8px;padding-bottom:5px}h1{margin:4px 0 0;font-size:13pt}.no{margin-bottom:6px;font-size:9.5pt}' +
+    'td,th{padding:3px 5px;font-size:9pt}.id td{padding:1px 5px}.id .k{width:14%;color:#555}.cols>tbody>tr>td{padding:0;width:50%}.cols .sp{width:3%}' +
+    '.box{border:1px solid #bbb;width:100%}.box th{font-size:9pt;background:#E7E7FD}.muted{font-size:8pt;color:#666}.nw{white-space:nowrap}' +
+    '.sum td{padding:4px 6px;font-size:9.5pt}.grand td{font-size:12pt;font-weight:bold;background:#E7E7FD;border-top:2px solid #1A1D2E;padding:6px}' +
+    '.hr td,.hr th{font-size:7.5pt;padding:1px 3px;border-bottom:1px solid #e3e3e3}.hr .sp{width:2%;border:0}h2{font-size:9.5pt;margin:8px 0 3px}</style></head><body>' +
+    CC.kop() + '<h1>Slip Gaji</h1><div class="no">Periode ' + CC.namaPeriode(s.PeriodeID) + (s.Revisi ? ' · Revisi ' + s.Revisi : '') + '</div>' + info +
+    (hariTxt.length ? '<div class="muted" style="margin:2px 5px 6px">' + hariTxt.join(' · ') + '</div>' : '<div style="height:6px"></div>') +
+    '<table class="cols"><tr><td style="padding-right:6px"><table class="box g"><tr><th>Pendapatan</th><th class="r">Jumlah</th></tr>' + pend + '<tr><td><b>Total pendapatan</b></td><td class="r nw"><b>' + Rp(bruto) + '</b></td></tr></table></td>' +
+    '<td style="padding-left:6px"><table class="box g"><tr><th>Potongan <span class="muted">(beserta keterangan)</span></th><th class="r">Jumlah</th></tr>' + pot + '<tr><td><b>Total potongan</b></td><td class="r nw"><b>' + (totPot ? '−' : '') + Rp(totPot) + '</b></td></tr></table></td></tr></table>' +
+    (kb ? '<h2>Kasbon &amp; cicilan</h2><table class="box g">' + kb + '</table>' : '') +
+    '<table class="sum" style="margin-top:8px"><tr class="grand"><td>TOTAL DITERIMA</td><td class="r">' + Rp(s.Total) + '</td></tr></table>' +
+    (hr ? '<h2>Rincian per hari</h2><table class="hr"><tr>' + head + '<th class="sp"></th>' + head + '</tr>' + hr + '</table>' : '') +
+    '<p class="muted" style="margin-top:6px;text-align:left">Dokumen ini dibuat otomatis oleh sistem KaryawanHub dan sah tanpa tanda tangan basah.</p></body></html>';
 };
 
 CC.htmlSurat = function (sp, k) {

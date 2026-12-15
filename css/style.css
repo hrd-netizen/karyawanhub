@@ -289,3 +289,6 @@ a.card, a.ti, a.prog { color: var(--text); }
 .tbl td .merah, .tbl td .ungu-t, .tbl td b.ungu-t { white-space: nowrap; }
 @media (min-width: 1024px) { .banner-demo, .offline { margin-left: var(--sb); } }
 .bn a span:not(.dot) { line-height: 1; }
+/* v1.1: tabel rincian slip per hari */
+table.harian td, table.harian th { padding: 7px 9px !important; white-space: nowrap; font-size: 12.5px; }
+table.harian .tag { padding: 1px 8px; font-size: 11px; }

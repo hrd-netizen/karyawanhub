@@ -4,7 +4,7 @@
  * ===================================================================== */
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL || /TEMPEL|XXXX|^\s*$/.test(CFG.GAS_API_URL);
-var VERSI_APP = '1.0.0';
+var VERSI_APP = '1.2.0';
 
 /* ---------- utilitas ---------- */
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -31,7 +31,7 @@ function inisial(n) { return String(n || '?').split(/\s+/).filter(Boolean).slice
 function salam() { var j = new Date().getHours(); return j < 11 ? 'Selamat Pagi,' : j < 15 ? 'Selamat Siang,' : j < 18 ? 'Selamat Sore,' : 'Selamat Malam,'; }
 function jarakM(a, b, c, d) { var R = 6371000, r = Math.PI / 180, x = Math.sin((c - a) * r / 2), y = Math.sin((d - b) * r / 2); return Math.round(2 * R * Math.asin(Math.sqrt(x * x + Math.cos(a * r) * Math.cos(c * r) * y * y))); }
 var KELAS_STATUS = {
-  Hadir: 'low', Disetujui: 'low', Aktif: 'low', Terkirim: 'low', Selesai: 'low', Tercapai: 'low', Terdaftar: 'low', Rendah: 'low', 'Dinas Luar': 'low',
+  Hadir: 'low', Disetujui: 'low', Aktif: 'low', Terkirim: 'low', Selesai: 'low', Tercapai: 'low', Terdaftar: 'low', Rendah: 'low', 'Dinas Luar': 'low', FPD: 'low', 'Cuti Standby': 'ungu', 'Cuti Pulang': 'ungu', 'Cuti Tahunan': 'ungu', 'Belum berjalan': 'abu', 'Tanpa penempatan': 'high',
   Terlambat: 'med', 'Pulang Cepat': 'med', 'Menunggu Atasan': 'med', 'Menunggu HRD': 'med', 'Verifikasi HRD': 'med', 'Akan Habis': 'med', Sedang: 'med', Antri: 'med', Validasi: 'ungu', Draf: 'abu', Berjalan: 'ungu',
   Alfa: 'high', Ditolak: 'high', Habis: 'high', Gagal: 'high', Mendesak: 'high', 'Tidak Terdaftar': 'high', Diakhiri: 'abu', Dibatalkan: 'abu',
   Cuti: 'ungu', Izin: 'ungu', Sakit: 'ungu', Proyek: 'ungu', Standby: 'abu', Libur: 'abu', 'Belum Absen': 'abu', Terkunci: 'low'
@@ -41,7 +41,7 @@ function tag(s, kelas) { return '<span class="tag ' + (kelas || KELAS_STATUS[s] 
 /* ---------- klien API ---------- */
 var BACA = {};
 function aksiBaca(d) { d.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
-aksiBaca('auth.boot dash.data karyawan.list karyawan.detail kontrak.list lokasi.list absen.status monitor.hari absensi.list absensi.foto pengajuan.list pengajuan.lampiran kalender.bulan payroll.periode komponen.list slip.saya slip.detail resign.list catatan.list target.list analitik.data laporan.data audit.list pengguna.list pengaturan.get notif.antrean crm.list notif.inapp dok.unduh laporan.pdf sistem.ping');
+aksiBaca('auth.boot dash.data karyawan.list karyawan.detail kontrak.list lokasi.list absen.status monitor.hari absensi.list absensi.foto pengajuan.list pengajuan.lampiran kalender.bulan payroll.periode komponen.list kasbon.list slip.saya slip.detail resign.list catatan.list target.list analitik.data laporan.data audit.list pengguna.list pengaturan.get notif.antrean crm.list notif.inapp dok.unduh laporan.pdf sistem.ping');
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
 ApiError.prototype = Object.create(Error.prototype);
 var Muat = { n: 0, el: null, mulai: function () { this.n++; this.el = this.el || document.getElementById('muat'); if (this.el) { this.el.style.opacity = 1; this.el.style.width = '70%'; } }, selesai: function () { var s = this; s.n = Math.max(0, s.n - 1); if (!s.n && s.el) { s.el.style.width = '100%'; setTimeout(function () { if (!s.n) { s.el.style.opacity = 0; s.el.style.width = 0; } }, 250); } } };

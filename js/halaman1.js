@@ -50,7 +50,7 @@ Router.daftar('beranda', {
       var bawah = Shell.NAV_BAWAH[me.peran] || [], lain = b.menu.filter(function (m) { return bawah.indexOf(m.id) < 0 && qa.every(function (q) { return q[0] !== m.id; }); });
       if (lain.length) h += '<div class="hanya-m"><div class="sec-h"><h2>Menu Lainnya</h2></div><div class="qa">' + lain.map(function (m, i) { var w = ['t-blue', 't-green', 't-orange', 't-pink', 't-sky', 't-ungu'][i % 6]; return '<a href="#/' + m.id + '"><span class="tile ' + w + '">' + ik(m.ikon, 'l') + '</span>' + esc(m.label.replace(' & ', ' & ')) + '</a>'; }).join('') + '</div></div>';
       ctx.el.innerHTML = h;
-      ctx.on('click', '[data-qa=cuti]', function (e) { e.preventDefault(); formPengajuan('Cuti'); });
+      ctx.on('click', '[data-qa=cuti]', function (e) { e.preventDefault(); formPengajuan('Cuti Tahunan'); });
     });
   }
 });
@@ -144,28 +144,48 @@ Router.daftar('absen', {
 });
 
 /* ============================ TUGAS & PENGAJUAN ============================ */
+var INFO_JENIS = {
+  'Cuti Standby': 'Dibayar gaji sesuai status penempatan dan tetap mendapat uang makan sesuai lokasi.',
+  'Cuti Pulang': 'Dibayar gaji sesuai status penempatan, tanpa uang makan.',
+  'Cuti Tahunan': 'Memotong kuota cuti tahunan. Dibayar gaji sesuai status penempatan, tanpa uang makan.',
+  Sakit: 'Lebih dari 1 hari wajib melampirkan surat dokter. Tanpa uang makan.',
+  Izin: 'Dibayar gaji sesuai status penempatan, tanpa uang makan.',
+  FPD: 'Formulir Perjalanan Dinas: dibayar gaji proyek + uang makan proyek di lokasi tujuan.',
+  Lembur: 'Jam lembur dibayar per jam (gaji bulanan ÷ 173 × faktor lembur).'
+};
 function formPengajuan(jenis) {
   var lembur = jenis === 'Lembur', hari = tglISO();
-  var fields = [
-    { k: 'Jenis', label: 'Jenis pengajuan', type: 'select', wajib: true, kosong: false, opsi: lembur ? ['Lembur'] : ['Cuti', 'Izin', 'Sakit', 'Dinas Luar'], def: jenis },
-    { k: 'Prioritas', label: 'Prioritas', type: 'select', kosong: false, opsi: ['Sedang', 'Mendesak', 'Rendah'] },
-    { k: 'TanggalMulai', label: lembur ? 'Tanggal lembur' : 'Tanggal mulai', type: 'date', wajib: true, def: hari },
-    lembur ? { k: 'Durasi', label: 'Durasi (jam)', type: 'number', min: 0.5, max: 12, step: 0.5, wajib: true } : { k: 'TanggalSelesai', label: 'Tanggal selesai', type: 'date', def: hari },
-    { k: 'Alasan', label: lembur ? 'Pekerjaan yang dilemburkan' : 'Alasan', type: 'textarea', wajib: true }
-  ];
-  if (!lembur) fields.push({ k: 'lampiran', label: 'Lampiran (surat dokter untuk sakit)', type: 'file', accept: 'image/*,application/pdf', penuh: true, bantuan: 'Foto atau PDF, maks. 2 MB. Wajib untuk sakit lebih dari 1 hari.' });
-  Form.buka({
-    judul: lembur ? 'Ajukan Lembur' : 'Ajukan Cuti / Izin', fields: fields, nilai: { Jenis: jenis }, label: 'Kirim Pengajuan',
-    catatan: '<p class="muted kecil" id="infoCuti" style="margin:10px 0 0"></p>',
-    simpan: function (d) { return T('pengajuan.ajukan', d); },
-    setelah: function (r) { toast('Pengajuan ' + r.Jenis + ' terkirim · ' + r.Status, 'ok'); Router.ke('tugas'); Router.muatUlang(); },
-    tambahan: function (el) { Q('pengajuan.list', {}).then(function (x) { if (x.sisaCuti && !lembur) el.querySelector('#infoCuti').textContent = 'Sisa cuti tahun ini: ' + x.sisaCuti.sisa + ' dari ' + x.sisaCuti.kuota + ' hari.'; }).catch(function () { }); }
-  });
+  if (jenis === 'Cuti') jenis = 'Cuti Tahunan';
+  var buka = function (lokasi) {
+    var fields = [
+      { k: 'Jenis', label: 'Jenis pengajuan', type: 'select', wajib: true, kosong: false, opsi: lembur ? ['Lembur'] : ['Cuti Standby', 'Cuti Pulang', 'Cuti Tahunan', 'Sakit', 'Izin', 'FPD'], def: jenis },
+      { k: 'Prioritas', label: 'Prioritas', type: 'select', kosong: false, opsi: ['Sedang', 'Mendesak', 'Rendah'] },
+      { k: 'TanggalMulai', label: lembur ? 'Tanggal lembur' : 'Tanggal mulai', type: 'date', wajib: true, def: hari },
+      lembur ? { k: 'Durasi', label: 'Durasi (jam)', type: 'number', min: 0.5, max: 12, step: 0.5, wajib: true } : { k: 'TanggalSelesai', label: 'Tanggal selesai', type: 'date', def: hari }
+    ];
+    if (!lembur) fields.push({ k: 'LokasiID', label: 'Lokasi tujuan (FPD)', type: 'select', penuh: true, opsi: (lokasi || []).filter(function (l) { return l.Aktif; }).map(function (l) { return { v: l.id, l: l.Nama }; }), kosong: '— Lokasi penempatan saat ini —' });
+    fields.push({ k: 'Alasan', label: lembur ? 'Pekerjaan yang dilemburkan' : 'Alasan / keperluan', type: 'textarea', wajib: true });
+    if (!lembur) fields.push({ k: 'lampiran', label: 'Lampiran (surat dokter / surat tugas)', type: 'file', accept: 'image/*,application/pdf', penuh: true, bantuan: 'Foto atau PDF, maks. 2 MB. Wajib untuk sakit lebih dari 1 hari.' });
+    Form.buka({
+      judul: lembur ? 'Ajukan Lembur' : 'Ajukan Cuti / Sakit / Izin / FPD', fields: fields, nilai: { Jenis: jenis }, label: 'Kirim Pengajuan',
+      catatan: '<p class="muted kecil" id="infoJenis" style="margin:10px 0 0"></p><p class="muted kecil" id="infoCuti" style="margin:4px 0 0"></p>',
+      simpan: function (d) { if (d.Jenis !== 'FPD') delete d.LokasiID; return T('pengajuan.ajukan', d); },
+      setelah: function (r) { toast('Pengajuan ' + r.Jenis + ' terkirim · ' + r.Status, 'ok'); Router.ke('tugas'); Router.muatUlang(); },
+      tambahan: function (el) {
+        var sel = el.querySelector('[name=Jenis]'), fl = el.querySelector('.fld[data-k=LokasiID]');
+        var ubah = function () { el.querySelector('#infoJenis').textContent = INFO_JENIS[sel.value] || ''; if (fl) fl.style.display = sel.value === 'FPD' ? '' : 'none'; };
+        sel.addEventListener('change', ubah); ubah();
+        Q('pengajuan.list', {}).then(function (x) { if (x.sisaCuti && !lembur) el.querySelector('#infoCuti').textContent = 'Sisa cuti tahunan: ' + x.sisaCuti.sisa + ' dari ' + x.sisaCuti.kuota + ' hari.'; }).catch(function () { });
+      }
+    });
+  };
+  if (lembur) buka([]); else Q('lokasi.list', {}).then(function (x) { buka(x.lokasi); }, function () { buka([]); });
 }
 function detailPengajuan(r) {
   var h = '<div class="row" style="margin-bottom:10px">' + tag(r.Status) + tag(r.Prioritas) + '</div>' +
     '<div class="kv"><span class="k">Pemohon</span><span class="v">' + esc(r.Nama) + '</span></div><div class="kv"><span class="k">Jenis</span><span class="v">' + esc(r.Jenis) + '</span></div>' +
     '<div class="kv"><span class="k">Tanggal</span><span class="v">' + tglP(r.TanggalMulai) + (r.TanggalSelesai !== r.TanggalMulai ? ' – ' + tglP(r.TanggalSelesai) : '') + '</span></div>' +
+    (r.LokasiTujuan ? '<div class="kv"><span class="k">Lokasi tujuan</span><span class="v">' + esc(r.LokasiTujuan) + '</span></div>' : '') +
     '<div class="kv"><span class="k">Durasi</span><span class="v">' + r.Durasi + ' ' + r.satuan + '</span></div>' +
     '<div class="kv"><span class="k">Alasan</span><span class="v" style="white-space:normal;text-align:right;font-weight:500">' + esc(r.Alasan) + '</span></div>' +
     (r.ApproverAtasan ? '<div class="kv"><span class="k">Atasan</span><span class="v kecil">' + esc(r.ApproverAtasan) + '</span></div>' : '') + (r.ApproverHRD ? '<div class="kv"><span class="k">HRD</span><span class="v kecil">' + esc(r.ApproverHRD) + '</span></div>' : '') +
@@ -306,22 +326,37 @@ Router.daftar('profil', {
 
 /* ============================ SLIP GAJI ============================ */
 function kartuSlip(s, admin) {
-  var r = s.rincian || {}, lok = r.lokasi || [], h = '<div class="row nw" style="gap:14px"><span class="av s" style="width:56px;height:56px;font-size:18px">' + esc(inisial(s.Nama)) + '</span><div class="grow"><b style="font-size:17px">' + esc(s.Nama) + ' - ' + esc(s.Jabatan) + '</b><div class="muted kecil">Periode ' + namaPeriode(s.PeriodeID) + (s.Revisi ? ' · Revisi ' + s.Revisi : '') + '</div></div>' + tag(s.status || (s.FileID ? 'Terkunci' : 'Validasi')) + '</div><div style="border-top:1px solid var(--border);margin:14px 0 4px"></div>';
-  var kv = function (k, sub, v, kelas, tg) { return '<div class="kv"><span class="k">' + k + (tg ? ' ' + tg : '') + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="v ' + (kelas || '') + '">' + v + '</span></div>'; };
-  h += kv('Gaji Pokok', '', rp(s.GajiPokok));
-  if (s.Tunjangan) h += kv('Tunjangan', '', rp(s.Tunjangan));
-  lok.forEach(function (l) { h += kv('Uang Makan ' + l.status, esc(l.lokasi) + ' · ' + l.hari + ' hari × ' + (l.tarif === 'campuran' ? 'tarif campuran' : rp(l.tarif)), rp(l.total), '', tag(l.status, l.status === 'Proyek' ? 'ungu' : 'abu')); });
-  if (!lok.length) h += kv('Uang Makan', '0 hari', rp(0));
-  if (s.Lembur) h += kv('Lembur', s.JamLembur + ' jam', rp(s.Lembur));
-  if (s.PotTerlambat) h += kv('Potongan Terlambat', s.MenitTerlambat + ' menit', '-' + rp(s.PotTerlambat), 'merah');
-  if (s.PotAlfa) h += kv('Potongan Alfa', s.HariAlfa + ' hari', '-' + rp(s.PotAlfa), 'merah');
-  if (s.Kasbon) h += kv('Kasbon', '', '-' + rp(s.Kasbon), 'merah');
-  if (s.PotLain) h += kv('Potongan lain', '', '-' + rp(s.PotLain), 'merah');
-  if (s.Pajak) h += kv('Pajak', '', '-' + rp(s.Pajak), 'merah');
-  if (s.Iuran) h += kv('Iuran (BPJS)', '', '-' + rp(s.Iuran), 'merah');
+  var r = s.rincian || {}, lok = r.lokasi || [], tg = r.tarifGaji || {}, pb = s.Pembagi || 30;
+  var h = '<div class="row nw" style="gap:14px"><span class="av s" style="width:56px;height:56px;font-size:18px">' + esc(inisial(s.Nama)) + '</span><div class="grow"><b style="font-size:17px">' + esc(s.Nama) + ' - ' + esc(s.Jabatan) + '</b><div class="muted kecil">Periode ' + namaPeriode(s.PeriodeID) + (s.Revisi ? ' · Revisi ' + s.Revisi : '')+ '</div></div>' + tag(s.status || (s.FileID ? 'Terkunci' : 'Validasi')) + '</div><div style="border-top:1px solid var(--border);margin:14px 0 4px"></div>';
+  var kv = function (k, sub, v, kelas, tg2) { return '<div class="kv"><span class="k">' + k + (tg2 ? ' ' + tg2 : '') + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="v ' + (kelas || '') + '">' + v + '</span></div>'; };
+  if (s.HariProyek) h += kv('Gaji Proyek', s.HariProyek + ' hari × ' + rp(tg.proyek) + ' ÷ ' + pb, rp(s.GajiProyek), '', tag('Proyek', 'ungu'));
+  if (s.HariStandby) h += kv('Gaji Standby', s.HariStandby + ' hari × ' + rp(tg.standby) + ' ÷ ' + pb, rp(s.GajiStandby), '', tag('Standby', 'abu'));
+  if (!s.HariProyek && !s.HariStandby && s.GajiPokok) h += kv('Gaji', '', rp(s.GajiPokok));
+  (r.tunjangan || []).forEach(function (t) { if (!t.total) return; h += kv(esc(t.nama), t.basis === 'Bulanan' || t.basis === 'Sekali' ? t.basis : t.qty + ' hari × ' + rp(t.nominal), rp(t.total)); });
+  lok.forEach(function (l) { if (!l.total) return; h += kv('Uang Makan ' + l.status, esc(l.lokasi) + ' · ' + l.hari + ' hari × ' + (l.tarif === 'campuran' ? 'tarif campuran' : rp(l.tarif)), rp(l.total)); });
+  if (s.Lembur) h += kv('Upah Lembur', s.JamLembur + ' jam', rp(s.Lembur));
+  /* potongan: tiap baris punya keterangan; baris bernilai 0 tidak tampil */
+  var pot = r.potongan;
+  if (!pot) { pot = []; if (s.PotTerlambat) pot.push({ nama: 'Terlambat', ket: s.MenitTerlambat + ' menit', nominal: s.PotTerlambat }); if (s.Kasbon) pot.push({ nama: 'Kasbon', ket: '', nominal: s.Kasbon }); if (s.PotLain) pot.push({ nama: 'Potongan lain', ket: '', nominal: s.PotLain }); if (s.Pajak) pot.push({ nama: 'Pajak', ket: '', nominal: s.Pajak }); if (s.Iuran) pot.push({ nama: 'Iuran (BPJS)', ket: '', nominal: s.Iuran }); }
+  pot = pot.filter(function (x) { return x.nominal; });
+  if (pot.length) { h += '<div class="muted kecil tebal mt">Potongan</div>'; pot.forEach(function (x) { h += kv(esc(x.nama), esc(x.ket || ''), '-' + rp(x.nominal), 'merah'); }); }
+  if (s.HariAlfa) h += kv('Alfa', s.HariAlfa + ' hari tidak dibayar', '-', 'merah');
+  var kbs = (r.kasbon || []).filter(function (x) { return x.jumlah > 1 || x.sisa > 0; });
+  kbs.forEach(function (x) { h += '<div class="mt kecil" style="background:var(--surface-2,#f3f3fb);border-radius:12px;padding:10px 12px"><b>' + esc(x.keperluan) + '</b><br>Cicilan ke-' + x.ke + ' dari ' + x.jumlah + ' · potong ' + rp(x.potong) + '<br>Sisa kasbon <b>' + rp(x.sisa) + '</b></div>'; });
   h += '<div class="kv tot"><span class="k">Total Diterima</span><span class="v">' + rp(s.Total) + '</span></div>';
+  if (r.harian && r.harian.length) h += '<details class="mt"><summary class="tebal" style="cursor:pointer">Rincian per hari (' + r.harian.length + ' hari)</summary><div style="overflow-x:auto;margin-top:8px"><table class="tbl harian"><thead><tr><th>Tgl</th><th>Status</th><th>Lokasi</th><th class="r">Gaji</th><th class="r">U. makan</th><th>Ket.</th></tr></thead><tbody>' +
+    r.harian.map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td>' + tag(x[1]) + '</td><td>' + esc(x[2]) + '</td><td class="r nowrap">' + (x[3] ? rp(x[3]) : '-') + '</td><td class="r nowrap">' + (x[4] ? rp(x[4]) : '-') + '</td><td class="kecil muted">' + esc(x[5]) + '</td></tr>'; }).join('') + '</tbody></table></div></details>';
   if (admin && r.catatan && r.catatan.length) h += '<div class="mt kecil" style="background:var(--med-bg);color:var(--med);border-radius:12px;padding:10px 12px">' + r.catatan.map(esc).join('<br>') + '</div>';
   return h;
+}
+/* Kartu kasbon karyawan: tampil hanya bila punya kasbon berjalan */
+function kartuKasbonSaya(list) {
+  if (!list || !list.length) return '';
+  return '<div class="card" style="margin-bottom:12px"><div class="card-h"><h2>Kasbon saya</h2></div>' + list.map(function (x) {
+    var pct = x.pokok ? Math.round(x.terbayar / x.pokok * 100) : 0;
+    return '<div class="kv"><span class="k">' + esc(x.keperluan) + '<small>Cicilan ke-' + Math.max(1, x.ke) + ' dari ' + x.jumlah + ' · ' + rp(x.perBulan) + '/bulan</small></span><span class="v">Sisa ' + rp(x.sisa) + '</span></div>' +
+      '<div style="height:8px;border-radius:99px;background:var(--line,#e5e5ef);overflow:hidden;margin:2px 0 10px"><i style="display:block;height:100%;width:' + pct + '%;background:var(--primary,#5B5BF2)"></i></div>';
+  }).join('') + '</div>';
 }
 Router.daftar('slip', {
   judul: 'Slip Gaji',
@@ -336,7 +371,7 @@ Router.daftar('slip', {
       var um = s.UangMakanProyek + s.UangMakanStandby;
       h += '<div class="gk"><div><div class="g2"><div class="card stat-d"><div class="row nw between"><span class="tile t-ungu">' + ik('wallet') + '</span>' + tag('Terbit', 'low') + '</div><div class="l mt">Total Diterima</div><div class="n" style="margin-top:4px">' + rp(s.Total) + '</div></div>' +
         '<div class="card stat-d"><div class="row nw between"><span class="tile t-orange">' + ik('makan') + '</span>' + tag((s.HariProyek + s.HariStandby) + ' Hari', 'ungu') + '</div><div class="l mt">Total Uang Makan</div><div class="n" style="margin-top:4px">' + rp(um) + '</div></div></div>';
-      h += '<button class="btn p besar mt2 hanya-d" data-unduh>' + ik('download') + ' Unduh Slip PDF</button></div><div><div class="card">' + kartuSlip(Object.assign({ status: 'Terkunci' }, s)) + '</div><button class="btn p besar mt hanya-m" data-unduh>' + ik('download') + ' Unduh Slip PDF</button></div></div>';
+      h += '<button class="btn p besar mt2 hanya-d" data-unduh>' + ik('download') + ' Unduh Slip PDF</button></div><div>' + kartuKasbonSaya(d.kasbon) + '<div class="card">' + kartuSlip(Object.assign({ status: 'Terkunci' }, s)) + '</div><button class="btn p besar mt hanya-m" data-unduh>' + ik('download') + ' Unduh Slip PDF</button></div></div>';
       ctx.el.innerHTML = h;
       ctx.on('change', 'select', function (e, sel) { st.i = +sel.value; Router.tampilkan(true); });
       ctx.on('click', '[data-unduh]', function (e, b) { unduhDok('slip', s.id, b); });

@@ -3,7 +3,7 @@
  * ===================================================================== */
 var CC = CC || {}; CC.A = CC.A || {}; CC.SEMUA = CC.SEMUA || ['admin', 'atasan', 'karyawan', 'manajemen'];
 
-CC.STATUS_HADIR = { 'Hadir': 1, 'Terlambat': 1, 'Pulang Cepat': 1, 'Dinas Luar': 1 };
+CC.STATUS_HADIR = { 'Hadir': 1, 'Terlambat': 1, 'Pulang Cepat': 1, 'Dinas Luar': 1, 'FPD': 1 };
 
 CC.jarak = function (lat1, lng1, lat2, lng2) {   // meter (haversine)
   var R = 6371000, r = Math.PI / 180, dLat = (lat2 - lat1) * r, dLng = (lng2 - lng1) * r;

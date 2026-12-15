@@ -33,7 +33,7 @@ CC.A['dash.data'] = ({
       return out;
     }
     var m = CC.A['monitor.hari'].fn(ctx, {});
-    out.hadir = { hadir: m.hadir, wajib: m.wajib, persen: m.persen, total: CC.karyawanAktif().filter(function (k) { var c = CC.cakupan(u); return !c || c[k.id]; }).length, terlambat: m.hitung.Terlambat || 0, alfa: m.hitung.Alfa || 0, belum: m.hitung['Belum Absen'] || 0, cuti: (m.hitung.Cuti || 0) + (m.hitung.Izin || 0) + (m.hitung.Sakit || 0) };
+    out.hadir = { hadir: m.hadir, wajib: m.wajib, persen: m.persen, total: CC.karyawanAktif().filter(function (k) { var c = CC.cakupan(u); return !c || c[k.id]; }).length, terlambat: m.hitung.Terlambat || 0, alfa: m.hitung.Alfa || 0, belum: m.hitung['Belum Absen'] || 0, cuti: Object.keys(m.hitung).filter(function (x) { return /^Cuti|^Izin|^Sakit/.test(x); }).reduce(function (n, x) { return n + m.hitung[x]; }, 0) };
     if (u.peran !== 'manajemen') {
       var pj = CC.A['pengajuan.list'].fn(ctx, {}).rows.filter(function (r) { return r.bolehPutuskan; });
       out.tugas = pj.slice(0, 5).map(function (r) { return { judul: 'Persetujuan ' + r.Jenis + ' — ' + r.Nama, waktu: CC.tglPanjang(r.TanggalMulai), prioritas: r.Prioritas, ke: 'tugas', id: r.id }; });
@@ -66,7 +66,7 @@ CC.A['kalender.bulan'] = ({
     db.all('Pengajuan').forEach(function (x) {
       if (!boleh(x.KaryawanID) || x.Status === 'Ditolak' || x.Status === 'Dibatalkan') return;
       var s = x.TanggalSelesai || x.TanggalMulai; if (s < awal || x.TanggalMulai > akhir) return;
-      ev.push({ jenis: x.Jenis === 'Lembur' ? 'lembur' : 'cuti', judul: x.Jenis + (pribadi ? '' : ' — ' + nama(x.KaryawanID)) + (x.Status !== 'Disetujui' ? ' (menunggu)' : ''), mulai: x.TanggalMulai < awal ? awal : x.TanggalMulai, selesai: s > akhir ? akhir : s, jam: x.Jenis === 'Lembur' ? CC.angka(x.Durasi) + ' jam' : 'Sepanjang hari', lokasi: x.Alasan || '' });
+      ev.push({ jenis: x.Jenis === 'Lembur' ? 'lembur' : x.Jenis === 'FPD' ? 'proyek' : 'cuti', judul: x.Jenis + (pribadi ? '' : ' — ' + nama(x.KaryawanID)) + (x.Status !== 'Disetujui' ? ' (menunggu)' : ''), mulai: x.TanggalMulai < awal ? awal : x.TanggalMulai, selesai: s > akhir ? akhir : s, jam: x.Jenis === 'Lembur' ? CC.angka(x.Durasi) + ' jam' : 'Sepanjang hari', lokasi: x.Alasan || '' });
     });
     db.all('Jadwal').forEach(function (j) {
       if (j.Tanggal < awal || j.Tanggal > akhir || (j.KaryawanID && !boleh(j.KaryawanID))) return;
@@ -177,8 +177,8 @@ CC.A['analitik.data'] = ({
       return { tanggal: t, persen: w ? Math.round(h / w * 100) : null, hadir: h, terlambat: tl };
     });
     /* donat status sebulan */
-    var donat = { Proyek: 0, Standby: 0, Cuti: 0, Izin: 0, Sakit: 0, 'Dinas Luar': 0, Alfa: 0 };
-    kar.forEach(function (k) { var t = ym + '-01', j = 0; while (t <= akhirSeri && j++ < 32) { var a = abs[k.id + t], st = CC.statusHarian(k, t, a, CC.env.now()); if (st === 'Dinas Luar') donat['Dinas Luar']++; else if (CC.STATUS_HADIR[st]) donat[(a && a.StatusPenempatan) === 'Standby' ? 'Standby' : 'Proyek']++; else if (donat[st] !== undefined) donat[st]++; t = CC.tambahHari(t, 1); } });
+    var donat = { Proyek: 0, Standby: 0, Cuti: 0, Izin: 0, Sakit: 0, FPD: 0, Alfa: 0 };
+    kar.forEach(function (k) { var t = ym + '-01', j = 0; while (t <= akhirSeri && j++ < 32) { var a = abs[k.id + t], st = CC.statusHarian(k, t, a, CC.env.now()); if (st === 'Dinas Luar' || st === 'FPD') donat.FPD++; else if (/^Cuti/.test(st)) donat.Cuti++; else if (CC.STATUS_HADIR[st]) donat[(a && a.StatusPenempatan) === 'Standby' ? 'Standby' : 'Proyek']++; else if (donat[st] !== undefined) donat[st]++; t = CC.tambahHari(t, 1); } });
     /* keterlambatan per lokasi */
     var telat = {};
     CC.absensiBulan(ym).forEach(function (a) { if ((c && !c[a.KaryawanID]) || a.Status !== 'Terlambat') return; var l = (db.get('Lokasi_Proyek', a.LokasiID) || {}).Nama || '-'; telat[l] = telat[l] || { lokasi: l, kali: 0, menit: 0 }; telat[l].kali++; telat[l].menit += CC.angka(a.MenitTerlambat); });
@@ -207,7 +207,7 @@ CC.A['laporan.data'] = ({
     var lok = function (id) { return (db.get('Lokasi_Proyek', id) || {}).Nama || '-'; };
     if (jenis === 'payroll') {
       if (u.peran === 'atasan') throw CC.galat('FORBIDDEN', 'Laporan payroll hanya untuk HRD dan manajemen.');
-      return { kolom: [{ k: 'Nama', label: 'Nama' }, { k: 'Divisi', label: 'Divisi' }, { k: 'lokasi', label: 'Lokasi' }, { k: 'HariProyek', label: 'Hari Proyek', angka: 1 }, { k: 'HariStandby', label: 'Hari Standby', angka: 1 }, { k: 'UangMakanProyek', label: 'UM Proyek', uang: 1 }, { k: 'UangMakanStandby', label: 'UM Standby', uang: 1 }, { k: 'GajiPokok', label: 'Gaji Pokok', uang: 1 }, { k: 'Lembur', label: 'Lembur', uang: 1 }, { k: 'potongan', label: 'Potongan', uang: 1 }, { k: 'Total', label: 'Total', uang: 1 }],
+      return { kolom: [{ k: 'Nama', label: 'Nama' }, { k: 'Divisi', label: 'Divisi' }, { k: 'lokasi', label: 'Lokasi' }, { k: 'HariProyek', label: 'Hari Proyek', angka: 1 }, { k: 'HariStandby', label: 'Hari Standby', angka: 1 }, { k: 'GajiProyek', label: 'Gaji Proyek', uang: 1 }, { k: 'GajiStandby', label: 'Gaji Standby', uang: 1 }, { k: 'UangMakanProyek', label: 'UM Proyek', uang: 1 }, { k: 'UangMakanStandby', label: 'UM Standby', uang: 1 }, { k: 'Tunjangan', label: 'Tunjangan', uang: 1 }, { k: 'Lembur', label: 'Lembur', uang: 1 }, { k: 'potongan', label: 'Potongan', uang: 1 }, { k: 'Total', label: 'Total', uang: 1 }],
         baris: CC.slipBulan(ym).map(CC.barisSlip), filter: ['Divisi', 'lokasi'] };
     }
     if (jenis === 'karyawan') {

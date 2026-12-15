@@ -1,0 +1,241 @@
+/* =====================================================================
+ * KaryawanHub — LOGIKA KARYAWAN, KONTRAK, LOKASI, TARIF, PENEMPATAN
+ * ===================================================================== */
+var CC = CC || {}; CC.A = CC.A || {}; CC.SEMUA = CC.SEMUA || ['admin', 'atasan', 'karyawan', 'manajemen'];
+
+/* Penempatan yang berlaku pada tanggal tertentu (riwayat tidak pernah diubah) */
+CC.penempatanPada = function (kid, tgl) {
+  var cocok = CC.env.db.all('Penempatan_Karyawan').filter(function (p) { return p.KaryawanID === kid && CC.dalamRentang(tgl, p.TanggalMulai, p.TanggalSelesai); });
+  cocok.sort(function (a, b) { return String(b.TanggalMulai).localeCompare(String(a.TanggalMulai)); });
+  return cocok[0] || null;
+};
+/* Tarif uang makan: cocokkan lokasi + status + masa berlaku; cadangan = tarif umum (LokasiID kosong) */
+CC.tarifPada = function (lokasiId, status, tgl) {
+  var semua = CC.env.db.all('Tarif_Uang_Makan').filter(function (t) { return t.Status === status && CC.dalamRentang(tgl, t.BerlakuMulai, t.BerlakuSampai); });
+  var spesifik = semua.filter(function (t) { return t.LokasiID === lokasiId; });
+  var pilih = (spesifik.length ? spesifik : semua.filter(function (t) { return !t.LokasiID; }));
+  pilih.sort(function (a, b) { return String(b.BerlakuMulai).localeCompare(String(a.BerlakuMulai)); });
+  return pilih[0] ? CC.angka(pilih[0].Nominal) : null;
+};
+CC.statusKontrak = function (k) {
+  if (!k) return 'Tidak ada';
+  if (k.Status === 'Diakhiri') return 'Diakhiri';
+  var hari = CC.tgl();
+  if (k.TanggalAkhir && k.TanggalAkhir < hari) return 'Habis';
+  if (k.TanggalAkhir && CC.selisihHari(hari, k.TanggalAkhir) <= 30) return 'Akan Habis';
+  return 'Aktif';
+};
+CC.kontrakTerakhir = function (kid) {
+  var ks = CC.env.db.all('Kontrak').filter(function (k) { return k.KaryawanID === kid && k.Status !== 'Dibatalkan'; });
+  ks.sort(function (a, b) { return String(b.TanggalMulai).localeCompare(String(a.TanggalMulai)); });
+  return ks[0] || null;
+};
+CC.ringkasKaryawan = function (k) {
+  var db = CC.env.db, hari = CC.tgl(), pen = CC.penempatanPada(k.id, hari), lok = pen ? db.get('Lokasi_Proyek', pen.LokasiID) : null, kon = CC.kontrakTerakhir(k.id);
+  var at = k.AtasanID ? db.get('Karyawan', k.AtasanID) : null;
+  return {
+    id: k.id, NIK: k.NIK, Nama: k.Nama, Email: k.Email, NoHP: k.NoHP, Jabatan: k.Jabatan, Divisi: k.Divisi, StatusKerja: k.StatusKerja,
+    AtasanID: k.AtasanID || '', Atasan: at ? at.Nama : '', TanggalMasuk: k.TanggalMasuk, TanggalKeluar: k.TanggalKeluar || '', Aktif: k.Aktif !== false,
+    GajiPokok: CC.angka(k.GajiPokok), GajiProyek: CC.gajiStatus(k, 'Proyek'), GajiStandby: CC.gajiStatus(k, 'Standby'), DapatUMProyek: k.DapatUMProyek === true, DapatUMStandby: k.DapatUMStandby === true, TunjanganTetap: CC.angka(k.TunjanganTetap), KuotaCuti: k.KuotaCuti === '' || k.KuotaCuti == null ? CC.setAngka('KUOTA_CUTI_DEFAULT') : CC.angka(k.KuotaCuti),
+    Bank: k.Bank || '', NoRekening: k.NoRekening || '', Alamat: k.Alamat || '',
+    penempatan: pen ? { id: pen.id, Status: pen.Status, LokasiID: pen.LokasiID, Lokasi: lok ? lok.Nama : '-', WajibSelfie: pen.WajibSelfie !== false } : null,
+    kontrak: kon ? { id: kon.id, Nomor: kon.Nomor, Jenis: kon.Jenis, TanggalAkhir: kon.TanggalAkhir, status: CC.statusKontrak(kon), FileID: kon.FileID || '' } : null
+  };
+};
+
+CC.A['karyawan.list'] = ({
+  roles: ['admin', 'atasan', 'manajemen'],
+  fn: function (ctx) {
+    var c = CC.cakupan(ctx.u), db = CC.env.db;
+    var rows = db.all('Karyawan').filter(function (k) { return !c || c[k.id]; }).map(CC.ringkasKaryawan);
+    if (ctx.u.peran !== 'admin') rows.forEach(function (r) { delete r.GajiPokok; delete r.GajiProyek; delete r.GajiStandby; delete r.TunjanganTetap; delete r.NoRekening; delete r.Bank; });
+    var aktif = rows.filter(function (r) { return r.Aktif; });
+    return {
+      rows: rows,
+      stat: {
+        total: aktif.length,
+        kontrakAktif: aktif.filter(function (r) { return r.kontrak && (r.kontrak.status === 'Aktif' || r.kontrak.status === 'Akan Habis'); }).length,
+        habis30: aktif.filter(function (r) { return r.kontrak && r.kontrak.status === 'Akan Habis'; }).length,
+        resign: db.all('Resign').filter(function (r) { return r.Status !== 'Disetujui' && r.Status !== 'Ditolak'; }).length
+      },
+      divisi: Array.from(new Set(aktif.map(function (r) { return r.Divisi; }).filter(Boolean))).sort()
+    };
+  }
+});
+
+CC.A['karyawan.detail'] = ({
+  roles: CC.SEMUA,
+  fn: function (ctx, p) {
+    var id = p.id || ctx.u.kid; CC.pastikanLihat(ctx.u, id);
+    var db = CC.env.db, k = db.get('Karyawan', id); if (!k) throw CC.galat('NOT_FOUND', 'Karyawan tidak ditemukan.');
+    var r = CC.ringkasKaryawan(k);
+    if (ctx.u.peran !== 'admin' && id !== ctx.u.kid) { delete r.GajiPokok; delete r.GajiProyek; delete r.GajiStandby; delete r.NoRekening; delete r.Bank; delete r.TunjanganTetap; }
+    r.riwayatPenempatan = db.all('Penempatan_Karyawan').filter(function (x) { return x.KaryawanID === id; }).sort(function (a, b) { return String(b.TanggalMulai).localeCompare(String(a.TanggalMulai)); })
+      .map(function (x) { var l = db.get('Lokasi_Proyek', x.LokasiID); return { id: x.id, Status: x.Status, Lokasi: l ? l.Nama : '-', TanggalMulai: x.TanggalMulai, TanggalSelesai: x.TanggalSelesai || '', WajibSelfie: x.WajibSelfie !== false }; });
+    r.riwayatKontrak = db.all('Kontrak').filter(function (x) { return x.KaryawanID === id; }).sort(function (a, b) { return String(b.TanggalMulai).localeCompare(String(a.TanggalMulai)); })
+      .map(function (x) { return { id: x.id, Nomor: x.Nomor, Jenis: x.Jenis, TanggalMulai: x.TanggalMulai, TanggalAkhir: x.TanggalAkhir, status: CC.statusKontrak(x), FileID: x.FileID || '' }; });
+    r.sisaCuti = CC.sisaCuti(id, CC.tgl().slice(0, 4));
+    if (ctx.u.peran === 'admin') r.akun = db.all('Pengguna').filter(function (a) { return a.KaryawanID === id; }).map(function (a) { return { id: a.id, Email: a.Email, Peran: a.Peran, Aktif: a.Aktif !== false }; })[0] || null;
+    return r;
+  }
+});
+
+CC.A['karyawan.simpan'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) {
+    CC.wajib(p, ['NIK', 'Nama', 'Jabatan', 'Divisi', 'TanggalMasuk']);
+    var db = CC.env.db, nik = CC.teks(p.NIK, 30);
+    if (db.all('Karyawan').some(function (k) { return String(k.NIK) === nik && k.id !== p.id; })) throw CC.galat('CONFLICT', 'NIK sudah terdaftar.', { NIK: 'NIK harus unik' });
+    if (p.Email && !CC.emailValid(p.Email)) throw CC.galat('VALIDATION', 'Format email tidak valid.', { Email: 'Format email tidak valid' });
+    if (p.NoHP && !CC.hpValid(p.NoHP)) throw CC.galat('VALIDATION', 'Nomor HP tidak valid.', { NoHP: 'Contoh: 081234567890' });
+    if (p.AtasanID && p.AtasanID === p.id) throw CC.galat('VALIDATION', 'Atasan tidak boleh diri sendiri.', { AtasanID: 'Pilih orang lain' });
+    var d = {
+      NIK: nik, Nama: CC.teks(p.Nama, 100), Email: CC.teks(p.Email).toLowerCase(), NoHP: CC.hp08(p.NoHP), Jabatan: CC.teks(p.Jabatan, 80), Divisi: CC.teks(p.Divisi, 60),
+      AtasanID: CC.teks(p.AtasanID), StatusKerja: CC.teks(p.StatusKerja) || 'PKWT', TanggalMasuk: CC.teks(p.TanggalMasuk), GajiProyek: CC.angka(p.GajiProyek), GajiStandby: CC.angka(p.GajiStandby), GajiPokok: CC.angka(p.GajiStandby) || CC.angka(p.GajiProyek), DapatUMProyek: p.DapatUMProyek === true || p.DapatUMProyek === 'true', DapatUMStandby: p.DapatUMStandby === true || p.DapatUMStandby === 'true', TunjanganTetap: CC.angka(p.TunjanganTetap),
+      KuotaCuti: p.KuotaCuti === '' || p.KuotaCuti == null ? CC.setAngka('KUOTA_CUTI_DEFAULT') : CC.angka(p.KuotaCuti), Bank: CC.teks(p.Bank, 40), NoRekening: CC.teks(p.NoRekening, 40), Alamat: CC.teks(p.Alamat, 500), Aktif: true
+    };
+    var baru = !p.id, sandi = null;
+    if (baru) { d.id = CC.id('KRY'); db.insert('Karyawan', [d]); p.id = d.id; if (p.buatAkun && d.Email) sandi = CC.buatAkunKaryawan(d, p.Peran || 'karyawan'); }
+    else { if (!db.get('Karyawan', p.id)) throw CC.galat('NOT_FOUND', 'Karyawan tidak ditemukan.'); db.update('Karyawan', p.id, d); }
+    if (p.LokasiID) CC.tempatkan(p.id, p.LokasiID, p.StatusPenempatan || 'Proyek', p.TanggalPenempatan || d.TanggalMasuk, p.WajibSelfie !== false && p.WajibSelfie !== 'false');
+    CC.audit(ctx, baru ? 'tambah_karyawan' : 'ubah_karyawan', 'Karyawan', p.id, d);
+    return { id: p.id, sandiSementara: sandi, akunEmail: sandi ? d.Email : '' };
+  }
+});
+
+CC.A['karyawan.nonaktif'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) {
+    var db = CC.env.db, k = db.get('Karyawan', p.id); if (!k) throw CC.galat('NOT_FOUND', 'Karyawan tidak ditemukan.');
+    db.update('Karyawan', p.id, { Aktif: !!p.aktif, TanggalKeluar: p.aktif ? '' : (k.TanggalKeluar || CC.tgl()) });
+    db.all('Pengguna').filter(function (a) { return a.KaryawanID === p.id; }).forEach(function (a) { db.update('Pengguna', a.id, { Aktif: !!p.aktif }); if (!p.aktif) CC.env.cabutSesi(a.id); });
+    CC.audit(ctx, p.aktif ? 'aktifkan_karyawan' : 'nonaktifkan_karyawan', 'Karyawan', p.id);
+    return { ok: true };
+  }
+});
+
+/* ---------- Penempatan ---------- */
+CC.tempatkan = function (kid, lokasiId, status, mulai, wajibSelfie) {
+  var db = CC.env.db;
+  if (!db.get('Lokasi_Proyek', lokasiId)) throw CC.galat('VALIDATION', 'Lokasi tidak ditemukan.', { LokasiID: 'Pilih lokasi' });
+  if (status !== 'Proyek' && status !== 'Standby') throw CC.galat('VALIDATION', 'Status harus Proyek atau Standby.');
+  var lama = CC.penempatanPada(kid, mulai);
+  if (lama && lama.LokasiID === lokasiId && lama.Status === status && (lama.WajibSelfie !== false) === wajibSelfie) return lama.id;
+  /* tutup penempatan yang masih terbuka sejak sebelum `mulai`; riwayat lama tidak diubah isinya */
+  db.all('Penempatan_Karyawan').forEach(function (x) {
+    if (x.KaryawanID !== kid) return;
+    if (x.TanggalMulai >= mulai && !x.TanggalSelesai) throw CC.galat('CONFLICT', 'Sudah ada penempatan mulai ' + x.TanggalMulai + '. Ubah dari riwayat penempatan.');
+    if (x.TanggalMulai < mulai && (!x.TanggalSelesai || x.TanggalSelesai >= mulai)) db.update('Penempatan_Karyawan', x.id, { TanggalSelesai: CC.tambahHari(mulai, -1) });
+  });
+  var id = CC.id('PNM');
+  db.insert('Penempatan_Karyawan', [{ id: id, KaryawanID: kid, LokasiID: lokasiId, Status: status, TanggalMulai: mulai, TanggalSelesai: '', WajibSelfie: !!wajibSelfie }]);
+  return id;
+};
+CC.A['penempatan.simpan'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) {
+    CC.wajib(p, ['KaryawanID', 'LokasiID', 'Status', 'TanggalMulai']);
+    var db = CC.env.db;
+    if (p.id) {   // ubah hanya kolom yang tidak memengaruhi periode yang sudah dikunci
+      var x = db.get('Penempatan_Karyawan', p.id); if (!x) throw CC.galat('NOT_FOUND', 'Penempatan tidak ditemukan.');
+      var kunci = CC.periodeTerkunci(String(x.TanggalMulai).slice(0, 7));
+      if (kunci) throw CC.galat('CONFLICT', 'Penempatan ini sudah dipakai payroll terkunci. Buat penempatan baru.');
+      db.update('Penempatan_Karyawan', p.id, { LokasiID: p.LokasiID, Status: p.Status, TanggalMulai: p.TanggalMulai, TanggalSelesai: p.TanggalSelesai || '', WajibSelfie: p.WajibSelfie !== false && p.WajibSelfie !== 'false' });
+      CC.audit(ctx, 'ubah_penempatan', 'Penempatan_Karyawan', p.id, p); return { id: p.id };
+    }
+    var id = CC.tempatkan(p.KaryawanID, p.LokasiID, p.Status, p.TanggalMulai, p.WajibSelfie !== false && p.WajibSelfie !== 'false');
+    CC.audit(ctx, 'penempatan', 'Penempatan_Karyawan', id, p);
+    return { id: id };
+  }
+});
+
+/* ---------- Lokasi & tarif ---------- */
+CC.A['lokasi.list'] = ({
+  roles: CC.SEMUA,
+  fn: function (ctx) {
+    var db = CC.env.db, hari = CC.tgl(), aktif = CC.karyawanAktif();
+    var lok = db.all('Lokasi_Proyek').map(function (l) {
+      var n = aktif.filter(function (k) { var p = CC.penempatanPada(k.id, hari); return p && p.LokasiID === l.id; }).length;
+      return { id: l.id, Nama: l.Nama, Jenis: l.Jenis, Alamat: l.Alamat, Lat: CC.angka(l.Lat), Lng: CC.angka(l.Lng), Radius: CC.angka(l.Radius) || 100, JamMasuk: l.JamMasuk || '08:00', JamPulang: l.JamPulang || '17:00', Aktif: l.Aktif !== false, jumlah: n, tarifProyek: CC.tarifPada(l.id, 'Proyek', hari), tarifStandby: CC.tarifPada(l.id, 'Standby', hari) };
+    });
+    if (ctx.u.peran !== 'admin') return { lokasi: lok };
+    var nama = function (id) { var l = db.get('Lokasi_Proyek', id); return l ? l.Nama : (id ? '-' : 'Semua lokasi (umum)'); };
+    return {
+      lokasi: lok,
+      tarif: db.all('Tarif_Uang_Makan').map(function (t) { return { id: t.id, LokasiID: t.LokasiID || '', Lokasi: nama(t.LokasiID), Status: t.Status, Nominal: CC.angka(t.Nominal), BerlakuMulai: t.BerlakuMulai || '', BerlakuSampai: t.BerlakuSampai || '' }; }),
+      penempatan: aktif.map(function (k) { var p = CC.penempatanPada(k.id, hari); return { KaryawanID: k.id, Nama: k.Nama, Jabatan: k.Jabatan, Divisi: k.Divisi, id: p ? p.id : '', LokasiID: p ? p.LokasiID : '', Lokasi: p ? nama(p.LokasiID) : 'Belum ditempatkan', Status: p ? p.Status : '', TanggalMulai: p ? p.TanggalMulai : '', WajibSelfie: p ? p.WajibSelfie !== false : true }; })
+    };
+  }
+});
+CC.A['lokasi.simpan'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) {
+    CC.wajib(p, ['Nama', 'Jenis', 'Lat', 'Lng']);
+    var lat = CC.angka(p.Lat), lng = CC.angka(p.Lng);
+    if (Math.abs(lat) > 90 || Math.abs(lng) > 180 || (!lat && !lng)) throw CC.galat('VALIDATION', 'Koordinat tidak valid.', { Lat: 'Periksa koordinat' });
+    var d = { Nama: CC.teks(p.Nama, 100), Jenis: p.Jenis === 'Standby' ? 'Standby' : 'Proyek', Alamat: CC.teks(p.Alamat, 500), Lat: lat, Lng: lng, Radius: Math.max(20, CC.angka(p.Radius) || 100), JamMasuk: CC.teks(p.JamMasuk) || '08:00', JamPulang: CC.teks(p.JamPulang) || '17:00', Aktif: p.Aktif !== false && p.Aktif !== 'false' };
+    var db = CC.env.db;
+    if (p.id) db.update('Lokasi_Proyek', p.id, d); else { d.id = CC.id('LOK'); db.insert('Lokasi_Proyek', [d]); p.id = d.id; }
+    CC.audit(ctx, 'simpan_lokasi', 'Lokasi_Proyek', p.id, d);
+    return { id: p.id };
+  }
+});
+CC.A['tarif.simpan'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) {
+    CC.wajib(p, ['Status', 'Nominal', 'BerlakuMulai']);
+    var d = { LokasiID: CC.teks(p.LokasiID), Status: p.Status === 'Standby' ? 'Standby' : 'Proyek', Nominal: CC.angka(p.Nominal), BerlakuMulai: p.BerlakuMulai, BerlakuSampai: p.BerlakuSampai || '' };
+    if (d.Nominal <= 0) throw CC.galat('VALIDATION', 'Nominal harus lebih dari 0.', { Nominal: 'Isi nominal' });
+    var db = CC.env.db;
+    if (p.id) {
+      var lama = db.get('Tarif_Uang_Makan', p.id);
+      if (lama && CC.periodeTerkunci(String(lama.BerlakuMulai).slice(0, 7))) throw CC.galat('CONFLICT', 'Tarif ini sudah dipakai payroll terkunci. Isi "Berlaku sampai" lalu buat tarif baru.');
+      db.update('Tarif_Uang_Makan', p.id, d);
+    } else { d.id = CC.id('TRF'); db.insert('Tarif_Uang_Makan', [d]); p.id = d.id; }
+    CC.audit(ctx, 'simpan_tarif', 'Tarif_Uang_Makan', p.id, d);
+    return { id: p.id };
+  }
+});
+
+/* ---------- Kontrak ---------- */
+CC.ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+CC.nomorSurat = function (tabel, kode, kolomTgl) {
+  var now = CC.env.now(), th = String(now.getFullYear());
+  var n = CC.env.db.all(tabel).filter(function (x) { return String(x[kolomTgl] || '').slice(0, 4) === th; }).length + 1;
+  return ('00' + n).slice(-3) + '/' + kode + '/HRD/' + CC.ROMAWI[now.getMonth()] + '/' + th;
+};
+CC.A['kontrak.list'] = ({
+  roles: ['admin'],
+  fn: function () {
+    var db = CC.env.db;
+    return db.all('Kontrak').map(function (k) { var kar = db.get('Karyawan', k.KaryawanID); return { id: k.id, Nomor: k.Nomor, Jenis: k.Jenis, KaryawanID: k.KaryawanID, Nama: kar ? kar.Nama : '-', TanggalMulai: k.TanggalMulai, TanggalAkhir: k.TanggalAkhir, GajiPokok: CC.angka(k.GajiPokok), GajiProyek: CC.angka(k.GajiProyek) || CC.angka(k.GajiPokok), GajiStandby: CC.angka(k.GajiStandby) || CC.angka(k.GajiPokok), status: CC.statusKontrak(k), FileID: k.FileID || '' }; })
+      .sort(function (a, b) { return String(a.TanggalAkhir).localeCompare(String(b.TanggalAkhir)); });
+  }
+});
+CC.A['kontrak.simpan'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) {
+    CC.wajib(p, ['KaryawanID', 'Jenis', 'TanggalMulai']);
+    if (p.Jenis !== 'PKWTT' && !p.TanggalAkhir) throw CC.galat('VALIDATION', 'Kontrak PKWT perlu tanggal berakhir.', { TanggalAkhir: 'Wajib untuk PKWT' });
+    if (p.TanggalAkhir && p.TanggalAkhir < p.TanggalMulai) throw CC.galat('VALIDATION', 'Tanggal berakhir sebelum tanggal mulai.', { TanggalAkhir: 'Periksa tanggal' });
+    var db = CC.env.db, kar = db.get('Karyawan', p.KaryawanID); if (!kar) throw CC.galat('NOT_FOUND', 'Karyawan tidak ditemukan.');
+    var gp = CC.angka(p.GajiProyek) || CC.gajiStatus(kar, 'Proyek'), gs = CC.angka(p.GajiStandby) || CC.gajiStatus(kar, 'Standby'), gaji = gs || gp;
+    var d = { KaryawanID: kar.id, Jenis: p.Jenis, TanggalMulai: p.TanggalMulai, TanggalAkhir: p.TanggalAkhir || '', GajiPokok: gaji, GajiProyek: gp, GajiStandby: gs, Status: 'Aktif' };
+    if (p.id) { db.update('Kontrak', p.id, d); }
+    else {
+      d.id = CC.id('KTR'); d.Nomor = CC.nomorSurat('Kontrak', p.Jenis === 'PKWTT' ? 'PKWTT' : 'PKWT', 'Dibuat'); d.Dibuat = CC.tgl(); d.FileID = '';
+      db.all('Kontrak').forEach(function (x) { if (x.KaryawanID === kar.id && x.Status === 'Aktif') db.update('Kontrak', x.id, { Status: 'Diperpanjang' }); });
+      db.insert('Kontrak', [d]); p.id = d.id;
+    }
+    db.update('Kontrak', p.id, { FileID: '' });
+    db.update('Karyawan', kar.id, { GajiPokok: gaji, GajiProyek: gp, GajiStandby: gs });
+    db.update('Karyawan', kar.id, { StatusKerja: p.Jenis });
+    CC.tugas('PDF_KONTRAK', p.id, { kirimEmail: p.kirimEmail !== false });
+    CC.audit(ctx, 'simpan_kontrak', 'Kontrak', p.id, d);
+    return { id: p.id, pesan: 'Kontrak disimpan. PDF sedang dibuat.' };
+  }
+});
+CC.A['kontrak.akhiri'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) { CC.env.db.update('Kontrak', p.id, { Status: 'Diakhiri' }); CC.audit(ctx, 'akhiri_kontrak', 'Kontrak', p.id); return { ok: true }; }
+});

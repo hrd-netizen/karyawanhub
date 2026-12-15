@@ -36,7 +36,7 @@ CC.ringkasKaryawan = function (k) {
   return {
     id: k.id, NIK: k.NIK, Nama: k.Nama, Email: k.Email, NoHP: k.NoHP, Jabatan: k.Jabatan, Divisi: k.Divisi, StatusKerja: k.StatusKerja,
     AtasanID: k.AtasanID || '', Atasan: at ? at.Nama : '', TanggalMasuk: k.TanggalMasuk, TanggalKeluar: k.TanggalKeluar || '', Aktif: k.Aktif !== false,
-    GajiPokok: CC.angka(k.GajiPokok), TunjanganTetap: CC.angka(k.TunjanganTetap), KuotaCuti: k.KuotaCuti === '' || k.KuotaCuti == null ? CC.setAngka('KUOTA_CUTI_DEFAULT') : CC.angka(k.KuotaCuti),
+    GajiPokok: CC.angka(k.GajiPokok), GajiProyek: CC.gajiStatus(k, 'Proyek'), GajiStandby: CC.gajiStatus(k, 'Standby'), DapatUMProyek: k.DapatUMProyek === true, DapatUMStandby: k.DapatUMStandby === true, TunjanganTetap: CC.angka(k.TunjanganTetap), KuotaCuti: k.KuotaCuti === '' || k.KuotaCuti == null ? CC.setAngka('KUOTA_CUTI_DEFAULT') : CC.angka(k.KuotaCuti),
     Bank: k.Bank || '', NoRekening: k.NoRekening || '', Alamat: k.Alamat || '',
     penempatan: pen ? { id: pen.id, Status: pen.Status, LokasiID: pen.LokasiID, Lokasi: lok ? lok.Nama : '-', WajibSelfie: pen.WajibSelfie !== false } : null,
     kontrak: kon ? { id: kon.id, Nomor: kon.Nomor, Jenis: kon.Jenis, TanggalAkhir: kon.TanggalAkhir, status: CC.statusKontrak(kon), FileID: kon.FileID || '' } : null
@@ -48,7 +48,7 @@ CC.A['karyawan.list'] = ({
   fn: function (ctx) {
     var c = CC.cakupan(ctx.u), db = CC.env.db;
     var rows = db.all('Karyawan').filter(function (k) { return !c || c[k.id]; }).map(CC.ringkasKaryawan);
-    if (ctx.u.peran !== 'admin') rows.forEach(function (r) { delete r.GajiPokok; delete r.TunjanganTetap; delete r.NoRekening; delete r.Bank; });
+    if (ctx.u.peran !== 'admin') rows.forEach(function (r) { delete r.GajiPokok; delete r.GajiProyek; delete r.GajiStandby; delete r.TunjanganTetap; delete r.NoRekening; delete r.Bank; });
     var aktif = rows.filter(function (r) { return r.Aktif; });
     return {
       rows: rows,
@@ -69,7 +69,7 @@ CC.A['karyawan.detail'] = ({
     var id = p.id || ctx.u.kid; CC.pastikanLihat(ctx.u, id);
     var db = CC.env.db, k = db.get('Karyawan', id); if (!k) throw CC.galat('NOT_FOUND', 'Karyawan tidak ditemukan.');
     var r = CC.ringkasKaryawan(k);
-    if (ctx.u.peran !== 'admin' && id !== ctx.u.kid) { delete r.GajiPokok; delete r.NoRekening; delete r.Bank; delete r.TunjanganTetap; }
+    if (ctx.u.peran !== 'admin' && id !== ctx.u.kid) { delete r.GajiPokok; delete r.GajiProyek; delete r.GajiStandby; delete r.NoRekening; delete r.Bank; delete r.TunjanganTetap; }
     r.riwayatPenempatan = db.all('Penempatan_Karyawan').filter(function (x) { return x.KaryawanID === id; }).sort(function (a, b) { return String(b.TanggalMulai).localeCompare(String(a.TanggalMulai)); })
       .map(function (x) { var l = db.get('Lokasi_Proyek', x.LokasiID); return { id: x.id, Status: x.Status, Lokasi: l ? l.Nama : '-', TanggalMulai: x.TanggalMulai, TanggalSelesai: x.TanggalSelesai || '', WajibSelfie: x.WajibSelfie !== false }; });
     r.riwayatKontrak = db.all('Kontrak').filter(function (x) { return x.KaryawanID === id; }).sort(function (a, b) { return String(b.TanggalMulai).localeCompare(String(a.TanggalMulai)); })
@@ -91,7 +91,7 @@ CC.A['karyawan.simpan'] = ({
     if (p.AtasanID && p.AtasanID === p.id) throw CC.galat('VALIDATION', 'Atasan tidak boleh diri sendiri.', { AtasanID: 'Pilih orang lain' });
     var d = {
       NIK: nik, Nama: CC.teks(p.Nama, 100), Email: CC.teks(p.Email).toLowerCase(), NoHP: CC.hp08(p.NoHP), Jabatan: CC.teks(p.Jabatan, 80), Divisi: CC.teks(p.Divisi, 60),
-      AtasanID: CC.teks(p.AtasanID), StatusKerja: CC.teks(p.StatusKerja) || 'PKWT', TanggalMasuk: CC.teks(p.TanggalMasuk), GajiPokok: CC.angka(p.GajiPokok), TunjanganTetap: CC.angka(p.TunjanganTetap),
+      AtasanID: CC.teks(p.AtasanID), StatusKerja: CC.teks(p.StatusKerja) || 'PKWT', TanggalMasuk: CC.teks(p.TanggalMasuk), GajiProyek: CC.angka(p.GajiProyek), GajiStandby: CC.angka(p.GajiStandby), GajiPokok: CC.angka(p.GajiStandby) || CC.angka(p.GajiProyek), DapatUMProyek: p.DapatUMProyek === true || p.DapatUMProyek === 'true', DapatUMStandby: p.DapatUMStandby === true || p.DapatUMStandby === 'true', TunjanganTetap: CC.angka(p.TunjanganTetap),
       KuotaCuti: p.KuotaCuti === '' || p.KuotaCuti == null ? CC.setAngka('KUOTA_CUTI_DEFAULT') : CC.angka(p.KuotaCuti), Bank: CC.teks(p.Bank, 40), NoRekening: CC.teks(p.NoRekening, 40), Alamat: CC.teks(p.Alamat, 500), Aktif: true
     };
     var baru = !p.id, sandi = null;
@@ -208,7 +208,7 @@ CC.A['kontrak.list'] = ({
   roles: ['admin'],
   fn: function () {
     var db = CC.env.db;
-    return db.all('Kontrak').map(function (k) { var kar = db.get('Karyawan', k.KaryawanID); return { id: k.id, Nomor: k.Nomor, Jenis: k.Jenis, KaryawanID: k.KaryawanID, Nama: kar ? kar.Nama : '-', TanggalMulai: k.TanggalMulai, TanggalAkhir: k.TanggalAkhir, GajiPokok: CC.angka(k.GajiPokok), status: CC.statusKontrak(k), FileID: k.FileID || '' }; })
+    return db.all('Kontrak').map(function (k) { var kar = db.get('Karyawan', k.KaryawanID); return { id: k.id, Nomor: k.Nomor, Jenis: k.Jenis, KaryawanID: k.KaryawanID, Nama: kar ? kar.Nama : '-', TanggalMulai: k.TanggalMulai, TanggalAkhir: k.TanggalAkhir, GajiPokok: CC.angka(k.GajiPokok), GajiProyek: CC.angka(k.GajiProyek) || CC.angka(k.GajiPokok), GajiStandby: CC.angka(k.GajiStandby) || CC.angka(k.GajiPokok), status: CC.statusKontrak(k), FileID: k.FileID || '' }; })
       .sort(function (a, b) { return String(a.TanggalAkhir).localeCompare(String(b.TanggalAkhir)); });
   }
 });
@@ -219,8 +219,8 @@ CC.A['kontrak.simpan'] = ({
     if (p.Jenis !== 'PKWTT' && !p.TanggalAkhir) throw CC.galat('VALIDATION', 'Kontrak PKWT perlu tanggal berakhir.', { TanggalAkhir: 'Wajib untuk PKWT' });
     if (p.TanggalAkhir && p.TanggalAkhir < p.TanggalMulai) throw CC.galat('VALIDATION', 'Tanggal berakhir sebelum tanggal mulai.', { TanggalAkhir: 'Periksa tanggal' });
     var db = CC.env.db, kar = db.get('Karyawan', p.KaryawanID); if (!kar) throw CC.galat('NOT_FOUND', 'Karyawan tidak ditemukan.');
-    var gaji = CC.angka(p.GajiPokok) || CC.angka(kar.GajiPokok);
-    var d = { KaryawanID: kar.id, Jenis: p.Jenis, TanggalMulai: p.TanggalMulai, TanggalAkhir: p.TanggalAkhir || '', GajiPokok: gaji, Status: 'Aktif' };
+    var gp = CC.angka(p.GajiProyek) || CC.gajiStatus(kar, 'Proyek'), gs = CC.angka(p.GajiStandby) || CC.gajiStatus(kar, 'Standby'), gaji = gs || gp;
+    var d = { KaryawanID: kar.id, Jenis: p.Jenis, TanggalMulai: p.TanggalMulai, TanggalAkhir: p.TanggalAkhir || '', GajiPokok: gaji, GajiProyek: gp, GajiStandby: gs, Status: 'Aktif' };
     if (p.id) { db.update('Kontrak', p.id, d); }
     else {
       d.id = CC.id('KTR'); d.Nomor = CC.nomorSurat('Kontrak', p.Jenis === 'PKWTT' ? 'PKWTT' : 'PKWT', 'Dibuat'); d.Dibuat = CC.tgl(); d.FileID = '';
@@ -228,7 +228,7 @@ CC.A['kontrak.simpan'] = ({
       db.insert('Kontrak', [d]); p.id = d.id;
     }
     db.update('Kontrak', p.id, { FileID: '' });
-    if (gaji && gaji !== CC.angka(kar.GajiPokok)) db.update('Karyawan', kar.id, { GajiPokok: gaji });
+    db.update('Karyawan', kar.id, { GajiPokok: gaji, GajiProyek: gp, GajiStandby: gs });
     db.update('Karyawan', kar.id, { StatusKerja: p.Jenis });
     CC.tugas('PDF_KONTRAK', p.id, { kirimEmail: p.kirimEmail !== false });
     CC.audit(ctx, 'simpan_kontrak', 'Kontrak', p.id, d);

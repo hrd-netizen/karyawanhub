@@ -23,6 +23,34 @@ CC.MENU = [
   { id: 'profil', label: 'Profil', ikon: 'user', roles: CC.SEMUA }
 ];
 
+/* ---------- Otorisasi per akun (v1.2) ----------
+ * Pengguna.Otorisasi = daftar id menu yang boleh dibuka akun itu (dipisah koma).
+ * Kosong = BELUM DIATUR: akun memakai akses bawaan perannya dan ditandai "belum diatur" di menu/modul admin.
+ * Beranda & Profil selalu boleh. Penjaga server hanya memeriksa aksi utama tiap modul. */
+CC.MENU_SELALU = { beranda: 1, profil: 1 };
+CC.MODUL_AKSI = {
+  absensi: 'monitor', monitor: 'monitor', pengajuan: 'tugas', kalender: 'kalender', jadwal: 'kalender',
+  kontrak: 'karyawan', payroll: 'payroll', komponen: 'payroll', kasbon: 'payroll', slip: 'slip', resign: 'resign',
+  laporan: 'laporan', target: 'target', catatan: 'catatan', crm: 'notifikasi', blast: 'notifikasi', pengguna: 'pengaturan', audit: 'pengaturan'
+};
+CC.MODUL_AKSI_TUNGGAL = { 'absen.kirim': 'absen', 'karyawan.simpan': 'karyawan', 'karyawan.nonaktif': 'karyawan', 'lokasi.simpan': 'lokasi', 'tarif.simpan': 'lokasi', 'analitik.data': 'analitik',
+  'notif.antrean': 'notifikasi', 'notif.ulangGagal': 'notifikasi', 'notif.uji': 'notifikasi', 'pengaturan.simpan': 'pengaturan' };
+CC.modulAksi = function (aksi) { return CC.MODUL_AKSI_TUNGGAL[aksi] || CC.MODUL_AKSI[String(aksi).split('.')[0]] || ''; };
+CC.parseOtorisasi = function (v) {
+  if (Array.isArray(v)) return v.map(String);
+  return String(v || '').split(/[,\s]+/).filter(function (x) { return x; });
+};
+/* Daftar id menu yang diizinkan untuk akun ini, atau null bila belum diatur / akses darurat */
+CC.otorisasiAkun = function (u) {
+  if (!u || u.id === 'darurat') return null;
+  var a = CC.env.db.get('Pengguna', u.id); if (!a) return null;
+  var l = CC.parseOtorisasi(a.Otorisasi);
+  if (l.length && u.peran === 'admin' && l.indexOf('pengaturan') < 0) l.push('pengaturan');   // admin tidak boleh mengunci dirinya dari Pengaturan
+  return l.length ? l : null;
+};
+CC.menuBolehPeran = function (peran) { return CC.MENU.filter(function (m) { return m.roles.indexOf(peran) > -1; }).map(function (m) { return m.id; }); };
+CC.akunBelumDiatur = function () { return CC.env.db.all('Pengguna').filter(function (a) { return a.Aktif !== false && !CC.parseOtorisasi(a.Otorisasi).length; }); };
+
 CC.aksesTerblokir = function (k) {   // karyawan resign: absensi & pengajuan nonaktif sejak tanggal efektif
   return k && k.TanggalKeluar && CC.tgl() > k.TanggalKeluar;
 };
@@ -54,11 +82,12 @@ CC.A['auth.boot'] = ({
   roles: CC.SEMUA,
   fn: function (ctx) {
     var u = ctx.u, db = CC.env.db, k = u.kid ? db.get('Karyawan', u.kid) : null;
-    var menu = CC.MENU.filter(function (m) { return m.roles.indexOf(u.peran) > -1 && (!m.perluKaryawan || k); })
+    var oto = CC.otorisasiAkun(u);
+    var menu = CC.MENU.filter(function (m) { return m.roles.indexOf(u.peran) > -1 && (!m.perluKaryawan || k) && (!oto || CC.MENU_SELALU[m.id] || oto.indexOf(m.id) > -1); })
       .map(function (m) { return { id: m.id, label: m.label, ikon: m.ikon }; });
     var setPub = {}; CC.SETTING_PUBLIK.forEach(function (s) { setPub[s] = CC.set(s); });
     return {
-      me: { id: u.id, nama: u.nama, peran: u.peran, peranLabel: CC.PERAN[u.peran], email: u.email, kid: u.kid },
+      me: { id: u.id, nama: u.nama, peran: u.peran, peranLabel: CC.PERAN[u.peran], email: u.email, kid: u.kid, otorisasiDiatur: !!oto || u.id === 'darurat' },
       karyawan: k ? { id: k.id, Nama: k.Nama, Jabatan: k.Jabatan, Divisi: k.Divisi, Email: k.Email, TanggalMasuk: k.TanggalMasuk, terblokir: !!CC.aksesTerblokir(k) } : null,
       menu: menu, setelan: setPub, badge: CC.badge(u), hariIni: CC.tgl(), versi: CC.VERSI
     };
@@ -70,7 +99,9 @@ CC.badge = function (u) {
   if (u.peran === 'admin') n = db.all('Pengajuan').filter(function (x) { return x.Status === 'Menunggu HRD'; }).length
     + db.all('Resign').filter(function (x) { return x.Status === 'Verifikasi HRD'; }).length;
   else if (u.peran === 'atasan') { var c = CC.cakupan(u); n = db.all('Pengajuan').filter(function (x) { return x.Status === 'Menunggu Atasan' && c[x.KaryawanID] && x.KaryawanID !== u.kid; }).length; }
-  return { tugas: n };
+  var b = { tugas: n };
+  if (u.peran === 'admin') b.otorisasi = CC.akunBelumDiatur().length;   // akun yang belum diatur otorisasinya
+  return b;
 };
 
 CC.A['notif.inapp'] = ({ roles: CC.SEMUA, fn: function (ctx) { return CC.badge(ctx.u); } });
@@ -97,7 +128,7 @@ CC.validasiSandi = function (s) {
 CC.A['pengguna.list'] = ({
   roles: ['admin'],
   fn: function () {
-    return CC.env.db.all('Pengguna').map(function (a) { return { id: a.id, Email: a.Email, Nama: a.Nama, Peran: a.Peran, KaryawanID: a.KaryawanID, Aktif: a.Aktif !== false, TerakhirMasuk: a.TerakhirMasuk || '' }; });
+    return CC.env.db.all('Pengguna').map(function (a) { var o = CC.parseOtorisasi(a.Otorisasi); return { id: a.id, Email: a.Email, Nama: a.Nama, Peran: a.Peran, KaryawanID: a.KaryawanID, Aktif: a.Aktif !== false, TerakhirMasuk: a.TerakhirMasuk || '', Otorisasi: o, BelumDiatur: !o.length }; });
   }
 });
 CC.A['pengguna.simpan'] = ({
@@ -110,6 +141,7 @@ CC.A['pengguna.simpan'] = ({
     var db = CC.env.db, ada = db.all('Pengguna').filter(function (a) { return String(a.Email).toLowerCase() === email && a.id !== p.id; })[0];
     if (ada) throw CC.galat('CONFLICT', 'Email sudah dipakai akun lain.', { Email: 'Sudah dipakai' });
     var data = { Email: email, Nama: CC.teks(p.Nama, 100), Peran: p.Peran, KaryawanID: CC.teks(p.KaryawanID), Aktif: p.Aktif !== false && p.Aktif !== 'false' };
+    if (p.Otorisasi !== undefined) data.Otorisasi = CC.normOtorisasi(p.Otorisasi, p.Peran);
     var sandi = null;
     if (p.id) {
       if (!db.get('Pengguna', p.id)) throw CC.galat('NOT_FOUND', 'Akun tidak ditemukan.');
@@ -122,6 +154,22 @@ CC.A['pengguna.simpan'] = ({
     }
     CC.audit(ctx, sandi ? 'buat_akun' : 'ubah_akun', 'Pengguna', p.id, { Email: email, Peran: p.Peran, Aktif: data.Aktif });
     return { id: p.id, sandiSementara: sandi };
+  }
+});
+/* Menu yang sah untuk peran, urut sesuai CC.MENU; selain itu dibuang */
+CC.normOtorisasi = function (v, peran) {
+  var boleh = CC.menuBolehPeran(peran), l = CC.parseOtorisasi(v);
+  if (peran === 'admin' && l.length && l.indexOf('pengaturan') < 0) l.push('pengaturan');
+  return boleh.filter(function (id) { return l.indexOf(id) > -1; }).join(',');
+};
+/* Satu klik: akun yang belum diatur diberi akses bawaan perannya (semua menu peran itu) */
+CC.A['pengguna.terapkanBawaan'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx) {
+    var n = 0;
+    CC.akunBelumDiatur().forEach(function (a) { CC.env.db.update('Pengguna', a.id, { Otorisasi: CC.menuBolehPeran(a.Peran).join(',') }); n++; });
+    CC.audit(ctx, 'otorisasi_bawaan', 'Pengguna', '', { jumlah: n });
+    return { jumlah: n };
   }
 });
 CC.A['pengguna.resetSandi'] = ({

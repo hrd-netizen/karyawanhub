@@ -5,7 +5,7 @@
  * ===================================================================== */
 var CC = CC || {};
 CC.A = CC.A || {};
-CC.VERSI = '1.0.0';
+CC.VERSI = '1.2.0';
 
 CC.PERAN = { admin: 'Admin HRD / Payroll', atasan: 'Atasan / Supervisor', karyawan: 'Karyawan', manajemen: 'Manajemen' };
 CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];
@@ -14,22 +14,23 @@ CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];
  * Tipe: t=teks, l=teks panjang, n=angka, d=tanggal (yyyy-MM-dd), b=centang, e=email, a=lampiran Airtable (tidak dimuat ke cache)
  * Kolom pertama selalu `id` (field utama). Relasi disimpan sebagai ID teks. */
 CC.SKEMA = {
-  Karyawan: 'id NIK Nama Email:e NoHP Jabatan Divisi AtasanID StatusKerja TanggalMasuk:d TanggalKeluar:d GajiPokok:n TunjanganTetap:n KuotaCuti:n Bank NoRekening Alamat:l Aktif:b',
-  Kontrak: 'id KaryawanID Nomor Jenis TanggalMulai:d TanggalAkhir:d GajiPokok:n Status FileID Dibuat Berkas:a',
+  Karyawan: 'id NIK Nama Email:e NoHP Jabatan Divisi AtasanID StatusKerja TanggalMasuk:d TanggalKeluar:d GajiPokok:n GajiProyek:n GajiStandby:n DapatUMProyek:b DapatUMStandby:b TunjanganTetap:n KuotaCuti:n Bank NoRekening Alamat:l Aktif:b',
+  Kontrak: 'id KaryawanID Nomor Jenis TanggalMulai:d TanggalAkhir:d GajiPokok:n GajiProyek:n GajiStandby:n Status FileID Dibuat Berkas:a',
   Lokasi_Proyek: 'id Nama Jenis Alamat:l Lat:n Lng:n Radius:n JamMasuk JamPulang Aktif:b',
   Tarif_Uang_Makan: 'id LokasiID Status Nominal:n BerlakuMulai:d BerlakuSampai:d',
   Penempatan_Karyawan: 'id KaryawanID LokasiID Status TanggalMulai:d TanggalSelesai:d WajibSelfie:b',
   Absensi: 'id KaryawanID Tanggal:d Periode JamMasuk JamPulang LatMasuk:n LngMasuk:n JarakMasuk:n AkurasiMasuk:n LatPulang:n LngPulang:n JarakPulang:n FotoMasuk FotoPulang Status MenitTerlambat:n MenitPulangCepat:n LokasiID StatusPenempatan Anomali Ditinjau:b Catatan:l Berkas:a',
-  Pengajuan: 'id KaryawanID Jenis TanggalMulai:d TanggalSelesai:d Durasi:n Alasan:l LampiranID Prioritas Status ApproverAtasan ApproverHRD Catatan:l Periode Dibuat Berkas:a',
-  Komponen_Gaji: 'id KaryawanID Jenis Nama Nominal:n Periode Berulang:b',
+  Pengajuan: 'id KaryawanID Jenis LokasiID TanggalMulai:d TanggalSelesai:d Durasi:n Alasan:l LampiranID Prioritas Status ApproverAtasan ApproverHRD Catatan:l Periode Dibuat Berkas:a',
+  Komponen_Gaji: 'id KaryawanID Jenis Nama Basis Nominal:n Periode Berulang:b',
+  Kasbon: 'id KaryawanID Tanggal:d Keperluan Pokok:n JumlahCicilan:n CicilanPerBulan:n MulaiPeriode Status HentiPeriode Catatan:l Dibuat',
   Payroll_Periode: 'id Status TotalBiaya:n TotalUangMakan:n UangMakanProyek:n UangMakanStandby:n JumlahKaryawan:n Anomali:l Revisi:n DikunciOleh DikunciPada',
-  Slip_Gaji: 'id PeriodeID KaryawanID Nama Jabatan Divisi HariProyek:n HariStandby:n UangMakanProyek:n UangMakanStandby:n RincianLokasi:l GajiPokok:n Tunjangan:n JamLembur:n Lembur:n MenitTerlambat:n PotTerlambat:n HariAlfa:n PotAlfa:n Kasbon:n PotLain:n Pajak:n Iuran:n Total:n FileID Terkirim:b Revisi:n Berkas:a',
+  Slip_Gaji: 'id PeriodeID KaryawanID Nama Jabatan Divisi Pembagi:n HariDibayar:n GajiProyek:n GajiStandby:n HariProyek:n HariStandby:n UangMakanProyek:n UangMakanStandby:n RincianLokasi:l GajiPokok:n Tunjangan:n JamLembur:n Lembur:n MenitTerlambat:n PotTerlambat:n HariAlfa:n PotAlfa:n Kasbon:n PotLain:n Pajak:n Iuran:n Total:n FileID Terkirim:b Revisi:n Berkas:a',
   Resign: 'id KaryawanID TanggalPengajuan:d TanggalEfektif:d Alasan:l Status ApproverAtasan ApproverHRD Checklist:l SuratID',
   Surat_Pengalaman_Kerja: 'id KaryawanID Nomor TanggalTerbit:d Nama Jabatan PeriodeKerja FileID RiwayatUnduh:l Berkas:a',
   Catatan: 'id KaryawanID Judul Isi:l Warna Penulis Tanggal',
   Target: 'id Nama Kategori PemilikJenis PemilikID NilaiTarget:n NilaiRealisasi:n Satuan Periode Status',
   Jadwal: 'id Judul Jenis Tanggal:d JamMulai JamSelesai LokasiID KaryawanID Catatan:l',
-  Pengguna: 'id Email:e Nama Peran KaryawanID Hash Salt Aktif:b TerakhirMasuk',
+  Pengguna: 'id Email:e Nama Peran KaryawanID Hash Salt Aktif:b TerakhirMasuk Otorisasi:l',
   Log_Audit: 'id Waktu Periode Pengguna Aksi Tabel RefID Data:l',
   Pengaturan: 'id Nilai:l Keterangan',
   AntrianNotif: 'id Kanal Tujuan NamaPenerima Subjek Pesan:l Event RefID BlastID LampiranID Status Percobaan:n Respon:l Dibuat Dikirim',
@@ -39,6 +40,22 @@ CC.SKEMA = {
 };
 /* Tabel transaksi besar: tidak dimuat utuh, dibaca per Periode lewat db.where */
 CC.TABEL_PERIODE = { Absensi: 1, Log_Audit: 1, Slip_Gaji: 1 };
+
+/* ---------- Komponen gaji v1.1 ----------
+ * Basis: Bulanan (nominal tetap), Per hari hadir (absen hadir + FPD), Per hari proyek, Per hari standby, Sekali (hanya periode tertentu) */
+CC.BASIS = ['Bulanan', 'Per hari hadir', 'Per hari proyek', 'Per hari standby', 'Sekali'];
+CC.TUNJANGAN = [
+  ['Tunjangan Hari Raya (THR)', 'Sekali'], ['Tunjangan Kehadiran', 'Per hari hadir'], ['Tunjangan Transport', 'Per hari hadir'],
+  ['Tunjangan Jabatan', 'Bulanan'], ['Tunjangan Akselerasi', 'Bulanan'], ['Tunjangan Komunikasi', 'Bulanan'], ['Tunjangan Lembur', 'Bulanan'], ['Kompensasi', 'Sekali']
+];
+CC.JENIS_KOMPONEN = ['Tunjangan', 'Potongan'];   // kasbon & cicilan dikelola di tabel Kasbon (v1.2)
+/* Pembagi gaji harian: 30 hari, kecuali Februari = jumlah hari Februari (28/29) */
+CC.pembagi = function (ym) { return +ym.slice(5, 7) === 2 ? CC.keTanggal(CC.akhirBulan(ym)).getDate() : 30; };
+/* Gaji bulanan per status (cadangan: GajiPokok lama) */
+CC.gajiStatus = function (k, status) {
+  var v = CC.angka(status === 'Proyek' ? k.GajiProyek : k.GajiStandby);
+  return v || CC.angka(k.GajiPokok);
+};
 
 CC.kolom = function (tabel) {
   return CC.SKEMA[tabel].split(' ').map(function (s) { var p = s.split(':'); return { nama: p[0], tipe: p[1] || 't' }; });
@@ -147,6 +164,8 @@ CC.handle = function (req) {
     u = CC.verifikasiToken(req.token, sesi);
     if (!u) return { ok: false, error: { code: 'AUTH_REQUIRED', message: 'Sesi berakhir. Silakan masuk kembali.' } };
     if (a.roles && a.roles.indexOf(u.peran) < 0) return { ok: false, error: { code: 'FORBIDDEN', message: 'Anda tidak memiliki akses ke fitur ini.' } };
+    var modul = CC.modulAksi(req.action);
+    if (modul && CC.otorisasiAkun(u) && CC.otorisasiAkun(u).indexOf(modul) < 0) return { ok: false, error: { code: 'FORBIDDEN', message: 'Akun Anda tidak diberi otorisasi untuk modul ini. Hubungi Admin HRD.' } };
   }
   var ctx = { u: u, db: CC.env.db, req: req };
   try {

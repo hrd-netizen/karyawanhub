@@ -4,7 +4,7 @@
  * dengan database di memori + localStorage dan latensi buatan 80–140 ms.
  * ===================================================================== */
 var Demo = (function () {
-  var KUNCI = 'kh_demo_v1', S = null, cache = {}, nq = 0, simpan = null;
+  var KUNCI = 'kh_demo_v12', S = null, cache = {}, nq = 0, simpan = null;
   var AKUN = [
     { email: 'rina@contoh.co.id', nama: 'Rina Kusuma', label: 'Admin HRD / Payroll', peran: 'admin', kid: 'KRY-RINA' },
     { email: 'budi@contoh.co.id', nama: 'Budi Santoso', label: 'Atasan / Supervisor', peran: 'atasan', kid: 'KRY-BUDI' },

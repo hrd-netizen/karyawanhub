@@ -1,11 +1,15 @@
 /* =====================================================================
  * KaryawanHub — LOGIKA CUTI, IZIN, SAKIT, DINAS LUAR, LEMBUR
- * Alur: karyawan → atasan → HRD (Cuti & Lembur selalu sampai HRD karena memengaruhi payroll)
+ * Alur: karyawan → atasan → HRD (cuti, lembur, FPD selalu sampai HRD karena memengaruhi payroll)
+ * FPD = Formulir Perjalanan Dinas: dibayar gaji proyek + uang makan proyek lokasi tujuan.
  * ===================================================================== */
 var CC = CC || {}; CC.A = CC.A || {}; CC.SEMUA = CC.SEMUA || ['admin', 'atasan', 'karyawan', 'manajemen'];
 
-CC.JENIS_PENGAJUAN = ['Cuti', 'Izin', 'Sakit', 'Dinas Luar', 'Lembur'];
-CC.PERLU_HRD = { Cuti: 1, Lembur: 1 };
+CC.JENIS_PENGAJUAN = ['Cuti Standby', 'Cuti Pulang', 'Cuti Tahunan', 'Sakit', 'Izin', 'Lembur', 'FPD'];
+CC.PERLU_HRD = { 'Cuti Standby': 1, 'Cuti Pulang': 1, 'Cuti Tahunan': 1, Lembur: 1, FPD: 1 };
+/* durasi dihitung hari kalender (rotasi lapangan) atau hari kerja (memotong kuota / alfa) */
+CC.DURASI_KALENDER = { 'Cuti Standby': 1, 'Cuti Pulang': 1, FPD: 1 };
+CC.JENIS_LAMA = { Cuti: 'Cuti Tahunan', 'Dinas Luar': 'FPD' };
 
 CC.hitungHariKerja = function (mulai, selesai) {
   var n = 0, t = mulai, batas = 0; selesai = selesai || mulai;
@@ -15,7 +19,7 @@ CC.hitungHariKerja = function (mulai, selesai) {
 CC.sisaCuti = function (kid, tahun) {
   var k = CC.env.db.get('Karyawan', kid) || {};
   var kuota = k.KuotaCuti === '' || k.KuotaCuti == null ? CC.setAngka('KUOTA_CUTI_DEFAULT') : CC.angka(k.KuotaCuti);
-  var pakai = CC.env.db.all('Pengajuan').filter(function (x) { return x.KaryawanID === kid && x.Jenis === 'Cuti' && (x.Status === 'Disetujui' || /^Menunggu/.test(x.Status)) && String(x.TanggalMulai).slice(0, 4) === String(tahun); })
+  var pakai = CC.env.db.all('Pengajuan').filter(function (x) { return x.KaryawanID === kid && (x.Jenis === 'Cuti Tahunan' || x.Jenis === 'Cuti') && (x.Status === 'Disetujui' || /^Menunggu/.test(x.Status)) && String(x.TanggalMulai).slice(0, 4) === String(tahun); })
     .reduce(function (s, x) { return s + CC.angka(x.Durasi); }, 0);
   return { kuota: kuota, terpakai: pakai, sisa: kuota - pakai };
 };
@@ -26,6 +30,7 @@ CC.barisPengajuan = function (x, u) {
   var boleh = !milikSendiri && ((u.peran === 'admin' && /^Menunggu/.test(x.Status)) || (u.peran === 'atasan' && x.Status === 'Menunggu Atasan' && k.AtasanID === u.kid));
   return {
     id: x.id, Jenis: x.Jenis, KaryawanID: x.KaryawanID, Nama: k.Nama || '-', Jabatan: k.Jabatan || '', TanggalMulai: x.TanggalMulai, TanggalSelesai: x.TanggalSelesai || x.TanggalMulai,
+    LokasiID: x.LokasiID || '', LokasiTujuan: x.LokasiID ? ((db.get('Lokasi_Proyek', x.LokasiID) || {}).Nama || '') : '',
     Durasi: CC.angka(x.Durasi), satuan: x.Jenis === 'Lembur' ? 'jam' : 'hari', Alasan: x.Alasan || '', Prioritas: x.Prioritas || 'Sedang', Status: x.Status, Catatan: x.Catatan || '',
     ApproverAtasan: x.ApproverAtasan || '', ApproverHRD: x.ApproverHRD || '', punyaLampiran: !!x.LampiranID, Dibuat: x.Dibuat || '',
     milikSendiri: milikSendiri, bolehPutuskan: boleh, bolehBatal: milikSendiri && /^Menunggu/.test(x.Status)
@@ -58,8 +63,10 @@ CC.A['pengajuan.ajukan'] = ({
     var mulai = p.TanggalMulai, selesai = p.Jenis === 'Lembur' ? mulai : (p.TanggalSelesai || mulai), durasi;
     if (selesai < mulai) throw CC.galat('VALIDATION', 'Tanggal selesai sebelum tanggal mulai.', { TanggalSelesai: 'Periksa tanggal' });
     if (p.Jenis === 'Lembur') { durasi = CC.angka(p.Durasi); if (durasi <= 0 || durasi > 12) throw CC.galat('VALIDATION', 'Durasi lembur 0,5–12 jam.', { Durasi: 'Isi jam lembur' }); }
+    else if (CC.DURASI_KALENDER[p.Jenis]) durasi = CC.selisihHari(mulai, selesai) + 1;
     else { durasi = CC.hitungHariKerja(mulai, selesai); if (!durasi) throw CC.galat('VALIDATION', 'Rentang tanggal tidak memuat hari kerja.', { TanggalMulai: 'Pilih hari kerja' }); }
-    if (p.Jenis === 'Cuti') { var s = CC.sisaCuti(u.kid, mulai.slice(0, 4)); if (durasi > s.sisa) throw CC.galat('VALIDATION', 'Sisa cuti Anda ' + s.sisa + ' hari, pengajuan ' + durasi + ' hari.', { TanggalSelesai: 'Melebihi sisa cuti' }); }
+    if (p.Jenis === 'FPD' && p.LokasiID && !db.get('Lokasi_Proyek', p.LokasiID)) throw CC.galat('VALIDATION', 'Lokasi tujuan tidak ditemukan.', { LokasiID: 'Pilih lokasi' });
+    if (p.Jenis === 'Cuti Tahunan') { var s = CC.sisaCuti(u.kid, mulai.slice(0, 4)); if (durasi > s.sisa) throw CC.galat('VALIDATION', 'Sisa cuti Anda ' + s.sisa + ' hari, pengajuan ' + durasi + ' hari.', { TanggalSelesai: 'Melebihi sisa cuti' }); }
     if (p.Jenis === 'Sakit' && !p.lampiran && durasi > 1) throw CC.galat('VALIDATION', 'Sakit lebih dari 1 hari wajib melampirkan surat dokter.', { lampiran: 'Unggah foto surat dokter' });
     var bentrok = db.all('Pengajuan').filter(function (x) { return x.KaryawanID === u.kid && x.Jenis !== 'Lembur' && p.Jenis !== 'Lembur' && x.Status !== 'Ditolak' && x.Status !== 'Dibatalkan' && !(selesai < x.TanggalMulai || mulai > (x.TanggalSelesai || x.TanggalMulai)); })[0];
     if (bentrok) throw CC.galat('CONFLICT', 'Sudah ada pengajuan ' + bentrok.Jenis + ' pada tanggal tersebut.');
@@ -67,7 +74,7 @@ CC.A['pengajuan.ajukan'] = ({
     if (p.lampiran) { if (String(p.lampiran).length > 3000000) throw CC.galat('VALIDATION', 'Lampiran terlalu besar (maks ±2 MB).'); lampiran = CC.env.simpanFoto(p.lampiran, 'lampiran_' + u.kid + '_' + mulai); }
     var atasan = k.AtasanID ? db.get('Karyawan', k.AtasanID) : null;
     var status = atasan && u.peran !== 'admin' ? 'Menunggu Atasan' : 'Menunggu HRD';
-    var rec = { id: CC.id('PGJ'), KaryawanID: u.kid, Jenis: p.Jenis, TanggalMulai: mulai, TanggalSelesai: selesai, Durasi: durasi, Alasan: CC.teks(p.Alasan, 1000), LampiranID: lampiran, Prioritas: ['Mendesak', 'Sedang', 'Rendah'].indexOf(p.Prioritas) > -1 ? p.Prioritas : 'Sedang', Status: status, Periode: mulai.slice(0, 7), Dibuat: CC.waktu() };
+    var rec = { id: CC.id('PGJ'), KaryawanID: u.kid, Jenis: p.Jenis, LokasiID: p.Jenis === 'FPD' ? CC.teks(p.LokasiID) : '', TanggalMulai: mulai, TanggalSelesai: selesai, Durasi: durasi, Alasan: CC.teks(p.Alasan, 1000), LampiranID: lampiran, Prioritas: ['Mendesak', 'Sedang', 'Rendah'].indexOf(p.Prioritas) > -1 ? p.Prioritas : 'Sedang', Status: status, Periode: mulai.slice(0, 7), Dibuat: CC.waktu() };
     db.insert('Pengajuan', [rec]);
     if (lampiran) CC.tugas('LAMPIRAN', rec.id, { tabel: 'Pengajuan', kolom: 'LampiranID', fileId: lampiran });
     var tujuan = status === 'Menunggu Atasan' ? [CC.penerimaKaryawan(atasan)] : CC.penerimaAdmin();
