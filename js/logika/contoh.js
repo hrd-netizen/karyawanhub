@@ -39,12 +39,12 @@ CC.dataContoh = function () {
     n++;
     var masuk = (2021 + (n % 4)) + '-' + ('0' + (1 + n % 12)).slice(-2) + '-0' + (1 + n % 8);
     var email = o[1].toLowerCase().split(' ')[0] + '@contoh.co.id';
-    K.push({ id: o[0], NIK: 'KH-' + masuk.slice(0, 4) + '-' + ('00' + (n * 7)).slice(-3), Nama: o[1], Email: email, NoHP: '0812' + ('000000' + (n * 734517)).slice(-8), Jabatan: o[2], Divisi: o[3], AtasanID: o[4], StatusKerja: o[8], TanggalMasuk: masuk, TanggalKeluar: '', GajiPokok: o[7], GajiStandby: o[7], GajiProyek: Math.round(o[7] * (o[3] === 'HR & Finance' ? 1 : 1.25) / 50000) * 50000, DapatUMProyek: true, DapatUMStandby: ['KRY-RINA', 'KRY-PUTRI', 'KRY-YOGA'].indexOf(o[0]) < 0, TunjanganTetap: 0, KuotaCuti: 12, Bank: 'BCA', NoRekening: '', Alamat: 'Jakarta', Aktif: true });
+    K.push({ id: o[0], NIK: masuk.slice(2, 4) + masuk.slice(5, 7) + masuk.slice(8, 10) + ('00' + n).slice(-3), Nama: o[1], NoKTP: '3172' + ('000000000000' + (n * 81234567)).slice(-12), TempatLahir: ['Jakarta', 'Bandung', 'Madiun', 'Medan', 'Makassar'][n % 5], TanggalLahir: (1985 + n % 12) + '-0' + (1 + n % 9) + '-1' + (n % 9), JenisKelamin: /Rina|Siti|Dewi|Putri|Lina|Maya|Nadia/.test(o[1]) ? 'Perempuan' : 'Laki-Laki', Agama: 'Islam', Alamat: 'Jl. Contoh Raya No. ' + n + ', Jakarta', Email: email, NoHP: '0812' + ('000000' + (n * 734517)).slice(-8), Jabatan: o[2], Divisi: o[3], AtasanID: o[4], StatusKerja: o[8], TanggalMasuk: masuk, TanggalKeluar: '', GajiPokok: o[7], GajiStandby: o[7], GajiProyek: Math.round(o[7] * (o[3] === 'HR & Finance' ? 1 : 1.25) / 50000) * 50000, DapatUMProyek: true, DapatUMStandby: ['KRY-RINA', 'KRY-PUTRI', 'KRY-YOGA'].indexOf(o[0]) < 0, TunjanganTetap: 0, KuotaCuti: 12, Bank: 'BCA', NoRekening: '', Alamat: 'Jakarta', Aktif: true });
     var mulaiPen = o[0] === 'KRY-AHMAD' ? CC.tambahHari(ym + '-01', 9) : masuk;
     if (o[0] === 'KRY-AHMAD') P.push({ id: 'PNM-' + n + 'A', KaryawanID: o[0], LokasiID: 'LOK-PST', Status: 'Standby', TanggalMulai: masuk, TanggalSelesai: CC.tambahHari(mulaiPen, -1), WajibSelfie: true });
     P.push({ id: 'PNM-' + n, KaryawanID: o[0], LokasiID: o[5], Status: o[6], TanggalMulai: mulaiPen, TanggalSelesai: '', WajibSelfie: o[0] !== 'KRY-YOGA' });
     var akhir = o[8] === 'PKWTT' ? '' : (o[0] === 'KRY-SITI' ? CC.tambahHari(hari, 12) : o[0] === 'KRY-DEWI' ? CC.tambahHari(hari, 26) : CC.tambahHari(hari, 90 + n * 20));
-    KT.push({ id: 'KTR-' + n, KaryawanID: o[0], Nomor: ('00' + n).slice(-3) + '/' + o[8] + '/HRD/I/' + hari.slice(0, 4), Jenis: o[8], TanggalMulai: masuk, TanggalAkhir: akhir, GajiPokok: o[7], Status: 'Aktif', FileID: '', Dibuat: masuk });
+    KT.push({ id: 'KTR-' + n, KaryawanID: o[0], Nomor: ('00' + n).slice(-3) + '/CKM/' + o[8] + '/' + CC.ROMAWI[+masuk.slice(5, 7) - 1] + '/' + masuk.slice(0, 4), Jenis: o[8], TanggalSurat: masuk, Jabatan: o[2], POH: 'Jakarta', TanggalMulai: masuk, TanggalAkhir: akhir, GajiPokok: o[7], Status: 'Aktif', FileID: '', Dibuat: masuk });
   });
   /* resign: Dimas sudah keluar bulan lalu? tidak — Dimas resign efektif akhir bulan ini; Lina menunggu verifikasi */
   var R = [
@@ -108,5 +108,10 @@ CC.dataContoh = function () {
     { id: 'JDW-1', Judul: 'Safety briefing mingguan', Jenis: 'Agenda', Tanggal: CC.tambahHari(hari, 1), JamMulai: '07:30', JamSelesai: '08:00', LokasiID: 'LOK-JKT', KaryawanID: '', Catatan: '' },
     { id: 'JDW-2', Judul: 'Audit K3 Bekasi', Jenis: 'Proyek', Tanggal: CC.tambahHari(hari, 4), JamMulai: '09:00', JamSelesai: '12:00', LokasiID: 'LOK-BKS', KaryawanID: '', Catatan: '' }
   ];
-  return { Lokasi_Proyek: L, Tarif_Uang_Makan: T, Karyawan: K, Penempatan_Karyawan: P, Kontrak: KT, Resign: R, Absensi: A, Pengajuan: PJ, Komponen_Gaji: KM, Kasbon: KSB, Payroll_Periode: PP, Catatan: C, Target: TG, Jadwal: J };
+  /* v1.3: contoh surat HR */
+  var th = hari.slice(0, 4), rom = CC.ROMAWI[+hari.slice(5, 7) - 1];
+  var OL = [{ id: 'OFF-1', KaryawanID: '', Nomor: '001/OL-CKM/' + rom + '/' + th, Tanggal: CC.tambahHari(hari, -3), Nama: 'Bayu Saputra', Email: 'bayu@contoh.co.id', NoHP: '081277788899', Alamat: '', Posisi: 'Senior Mekanik', Rincian: JSON.stringify([{ label: 'Gaji Pokok', nominal: 7000000, satuan: '/Bulan' }]), Catatan: '', Status: 'Terkirim', FileID: '', FileTTD: '', Dibuat: hari }];
+  var SKK = [{ id: 'SKK-1', KaryawanID: 'KRY-DEWI', Nomor: '001/CKM-HRD/SKK/' + rom + '/' + th, Tanggal: CC.tambahHari(hari, -1), Nama: 'Dewi Lestari', NIK: K[4].NIK, Jabatan: 'QA Inspector', Keperluan: 'pengajuan KPR subsidi', FileID: '', FileTTD: '', Dibuat: hari }];
+  var NOM = Object.keys(CC.NOMOR || {}).map(function (j) { var d = CC.NOMOR[j], h = {}; if (j === 'OFFERING' || j === 'SKK') h[th] = 1; return { id: j, Label: d.label, Format: d.format, Digit: d.digit, Reset: d.reset, Hitungan: JSON.stringify(h), Diubah: hari }; });
+  return { Offering_Letter: OL, Surat_Keterangan_Kerja: SKK, Penomoran: NOM, Lokasi_Proyek: L, Tarif_Uang_Makan: T, Karyawan: K, Penempatan_Karyawan: P, Kontrak: KT, Resign: R, Absensi: A, Pengajuan: PJ, Komponen_Gaji: KM, Kasbon: KSB, Payroll_Periode: PP, Catatan: C, Target: TG, Jadwal: J };
 };

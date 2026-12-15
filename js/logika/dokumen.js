@@ -24,22 +24,7 @@ CC.ttd = function (kiri, kanan) {
 };
 CC.dok = function (isi) { return '<html><head><meta charset="utf-8">' + CC.cssDok() + '</head><body>' + CC.kop() + isi + '</body></html>'; };
 
-CC.htmlKontrak = function (kt, k) {
-  var pihak1 = { nama: CC.set('NAMA_PENANDATANGAN'), jabatan: CC.set('PENANDATANGAN') };
-  var pkwtt = kt.Jenis === 'PKWTT';
-  return CC.dok('<h1>Perjanjian Kerja ' + (pkwtt ? 'Waktu Tidak Tertentu' : 'Waktu Tertentu') + '</h1><div class="no">Nomor: ' + CC.esc(kt.Nomor) + '</div>' +
-    '<p>Pada hari ini, ' + CC.tglPanjang(kt.Dibuat || CC.tgl()) + ', yang bertanda tangan di bawah ini:</p>' +
-    '<table><tr><td style="width:30%">1. Nama</td><td>: ' + CC.esc(pihak1.nama) + '</td></tr><tr><td>&nbsp;&nbsp;&nbsp;Jabatan</td><td>: ' + CC.esc(pihak1.jabatan) + ', mewakili ' + CC.esc(CC.set('NAMA_PERUSAHAAN')) + ' (PIHAK PERTAMA)</td></tr>' +
-    '<tr><td>2. Nama</td><td>: ' + CC.esc(k.Nama) + '</td></tr><tr><td>&nbsp;&nbsp;&nbsp;NIK</td><td>: ' + CC.esc(k.NIK) + '</td></tr><tr><td>&nbsp;&nbsp;&nbsp;Alamat</td><td>: ' + CC.esc(k.Alamat || '-') + ' (PIHAK KEDUA)</td></tr></table>' +
-    '<p>Kedua pihak sepakat mengikatkan diri dalam perjanjian kerja dengan ketentuan sebagai berikut:</p>' +
-    '<p class="pasal">Pasal 1 — Jabatan dan Penempatan</p><p>PIHAK KEDUA dipekerjakan sebagai <b>' + CC.esc(k.Jabatan) + '</b> pada divisi ' + CC.esc(k.Divisi) + ', dan bersedia ditempatkan di lokasi proyek maupun standby sesuai penugasan PIHAK PERTAMA.</p>' +
-    '<p class="pasal">Pasal 2 — Jangka Waktu</p><p>' + (pkwtt ? 'Perjanjian ini berlaku sejak ' + CC.tglPanjang(kt.TanggalMulai) + ' untuk waktu tidak tertentu.' : 'Perjanjian ini berlaku sejak ' + CC.tglPanjang(kt.TanggalMulai) + ' sampai dengan ' + CC.tglPanjang(kt.TanggalAkhir) + '.') + '</p>' +
-    '<p class="pasal">Pasal 3 — Upah dan Fasilitas</p><p>PIHAK KEDUA menerima upah bulanan sesuai status penempatan: <b>gaji proyek ' + CC.rupiah(kt.GajiProyek || kt.GajiPokok) + '</b> dan <b>gaji standby ' + CC.rupiah(kt.GajiStandby || kt.GajiPokok) + '</b> per bulan, dibayar harian sebesar gaji bulanan dibagi 30 (Februari dibagi jumlah hari Februari) untuk setiap hari kalender sesuai status penempatan pada hari tersebut. Uang makan, tunjangan, dan lembur diberikan sesuai kebijakan perusahaan, dikurangi potongan yang berlaku.</p>' +
-    '<p class="pasal">Pasal 4 — Waktu Kerja dan Absensi</p><p>PIHAK KEDUA wajib mematuhi jam kerja lokasi penempatan dan melakukan absensi melalui aplikasi KaryawanHub (selfie dan lokasi GPS) sesuai ketentuan.</p>' +
-    '<p class="pasal">Pasal 5 — Berakhirnya Perjanjian</p><p>Perjanjian berakhir sesuai jangka waktu, atas kesepakatan bersama, atau karena pengunduran diri dengan pemberitahuan tertulis paling lambat 30 hari sebelumnya.</p>' +
-    '<p class="pasal">Pasal 6 — Penutup</p><p>Hal-hal yang belum diatur mengikuti Peraturan Perusahaan dan peraturan perundang-undangan ketenagakerjaan yang berlaku.</p>' +
-    CC.ttd({ nama: k.Nama, jabatan: 'PIHAK KEDUA' }, { nama: pihak1.nama, jabatan: 'PIHAK PERTAMA' }));
-};
+/* CC.htmlKontrak & CC.htmlSurat (templat mengikuti contoh perusahaan) ada di logika/surat.js */
 
 /* Slip 1 halaman A4: pendapatan | potongan berdampingan, baris bernilai 0 disembunyikan, tiap potongan berketerangan,
  * rincian harian dipadatkan menjadi dua kolom berdampingan. Hanya tabel (konverter HTML→PDF Google tidak mendukung flex/grid). */
@@ -90,17 +75,6 @@ CC.htmlSlip = function (s) {
     '<p class="muted" style="margin-top:6px;text-align:left">Dokumen ini dibuat otomatis oleh sistem KaryawanHub dan sah tanpa tanda tangan basah.</p></body></html>';
 };
 
-CC.htmlSurat = function (sp, k) {
-  var ttd = { nama: CC.set('NAMA_PENANDATANGAN'), jabatan: CC.set('PENANDATANGAN') };
-  return CC.dok('<h1>Surat Pengalaman Kerja</h1><div class="no">Nomor: ' + CC.esc(sp.Nomor) + '</div>' +
-    '<p>Yang bertanda tangan di bawah ini, ' + CC.esc(ttd.nama) + ' selaku ' + CC.esc(ttd.jabatan) + ' ' + CC.esc(CC.set('NAMA_PERUSAHAAN')) + ', menerangkan bahwa:</p>' +
-    '<table style="margin:10px 0 10px 24px;width:auto"><tr><td style="width:140px">Nama</td><td>: <b>' + CC.esc(sp.Nama) + '</b></td></tr><tr><td>NIK</td><td>: ' + CC.esc(k ? k.NIK : '-') + '</td></tr>' +
-    '<tr><td>Jabatan</td><td>: ' + CC.esc(sp.Jabatan) + '</td></tr><tr><td>Periode kerja</td><td>: ' + CC.esc(sp.PeriodeKerja) + '</td></tr></table>' +
-    '<p>adalah benar pernah bekerja di perusahaan kami pada periode tersebut di atas. Selama bekerja, yang bersangkutan telah menunjukkan dedikasi dan tanggung jawab yang baik terhadap pekerjaannya.</p>' +
-    '<p>Kami mengucapkan terima kasih atas kontribusi yang telah diberikan dan berharap kesuksesan untuk karier selanjutnya.</p>' +
-    '<p>Demikian surat keterangan ini dibuat untuk dipergunakan sebagaimana mestinya.</p>' + CC.ttd(null, ttd));
-};
-
 CC.htmlLaporan = function (judul, sub, kolom, baris) {
   var th = kolom.map(function (c) { return '<th>' + CC.esc(c.label) + '</th>'; }).join('');
   var tr = baris.slice(0, 2000).map(function (b) { return '<tr>' + kolom.map(function (c) { var v = b[c.k]; return '<td' + (c.uang || c.angka ? ' class="r"' : '') + '>' + CC.esc(c.uang ? CC.rupiah(v) : v == null ? '' : v) + '</td>'; }).join('') + '</tr>'; }).join('');
@@ -112,7 +86,7 @@ CC.JOB.PDF_KONTRAK = {
   siapkan: function (t) {
     var db = CC.env.db, kt = db.get('Kontrak', t.RefID); if (!kt) return null;
     var k = db.get('Karyawan', kt.KaryawanID) || {};
-    return { html: CC.htmlKontrak(kt, k), nama: 'Kontrak_' + String(kt.Nomor).replace(/\//g, '-') + '_' + String(k.Nama).replace(/\s+/g, '_') + '.pdf', folder: 'Kontrak' };
+    return { html: CC.htmlKontrak(kt, k), nama: 'Kontrak_' + CC.namaBerkas(kt.Nomor + '_' + k.Nama) + '.pdf', folder: 'Kontrak' };
   },
   selesai: function (t, fileId) {
     var db = CC.env.db, kt = db.get('Kontrak', t.RefID); db.update('Kontrak', kt.id, { FileID: fileId });
@@ -146,7 +120,7 @@ CC.JOB.PDF_SURAT = {
     var db = CC.env.db, sp = db.get('Surat_Pengalaman_Kerja', t.RefID); db.update('Surat_Pengalaman_Kerja', sp.id, { FileID: fileId });
     var p = {}; try { p = JSON.parse(t.Payload || '{}'); } catch (e) { }
     var r = p.resignId ? db.get('Resign', p.resignId) : null;
-    CC.notif('RESIGN_DISETUJUI', [CC.penerimaKaryawan(db.get('Karyawan', sp.KaryawanID))], { efektif: r ? CC.tglPanjang(r.TanggalEfektif) : '' }, sp.id, fileId);
+    if (r) CC.notif('RESIGN_DISETUJUI', [CC.penerimaKaryawan(db.get('Karyawan', sp.KaryawanID))], { efektif: r ? CC.tglPanjang(r.TanggalEfektif) : '' }, sp.id, fileId);
     return { tabel: 'Surat_Pengalaman_Kerja', id: sp.id, kolom: 'FileID' };
   }
 };
@@ -170,10 +144,20 @@ CC.A['dok.unduh'] = ({
       if (u.peran !== 'admin' && sp.KaryawanID !== u.kid) throw CC.galat('FORBIDDEN', 'Surat tidak tersedia.');
       fileId = sp.FileID; nama = 'Surat_Pengalaman_Kerja_' + sp.Nama + '.pdf'; jenisTugas = 'PDF_SURAT';
       if (fileId) { var rw = []; try { rw = JSON.parse(sp.RiwayatUnduh || '[]'); } catch (e) { } rw.push({ oleh: u.nama, waktu: CC.waktu().slice(0, 16) }); db.update('Surat_Pengalaman_Kerja', sp.id, { RiwayatUnduh: JSON.stringify(rw.slice(-50)) }); }
+    } else if (CC.SURAT[p.jenis] && CC.SURAT[p.jenis].html) {
+      var reg = CC.SURAT[p.jenis], sr = db.get(reg.tabel, p.id); if (!sr) throw CC.galat('NOT_FOUND', reg.label + ' tidak ditemukan.');
+      if (u.peran !== 'admin' && (!reg.karyawanBoleh || sr.KaryawanID !== u.kid)) throw CC.galat('FORBIDDEN', 'Dokumen tidak tersedia.');
+      fileId = sr.FileID; nama = reg.label + '_' + sr.Nomor + '.pdf'; jenisTugas = 'PDF_DOK';
     } else throw CC.galat('VALIDATION', 'Jenis dokumen tidak dikenal.');
+    if (p.versi === 'ttd') {   // PDF bertanda tangan yang diunggah
+      var rr = db.get(CC.jenisSurat(p.jenis).tabel, p.id);
+      if (!rr || !rr.FileTTD) throw CC.galat('NOT_FOUND', 'PDF bertanda tangan belum diunggah.');
+      var ft = CC.env.bacaFile(rr.FileTTD);
+      return { nama: nama.replace(/\.pdf$/, '_TTD.pdf').replace(/[^\w.\- ]/g, '_'), mime: 'application/pdf', data: ft.data, html: ft.html || '' };
+    }
     if (!fileId) {
       var antri = db.all('Antrian_Tugas').some(function (t) { return t.RefID === refId && t.Jenis === jenisTugas && (t.Status === 'Antri' || t.Status === 'Proses'); });
-      if (!antri) CC.tugas(jenisTugas, refId, { buatUlang: true });
+      if (!antri) CC.tugas(jenisTugas, refId, { buatUlang: true, jenis: p.jenis });
       else CC.env.antreanBaru();
       throw CC.galat('NOT_READY', 'Dokumen sedang dibuat. Coba lagi dalam beberapa detik.');
     }

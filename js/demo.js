@@ -4,14 +4,14 @@
  * dengan database di memori + localStorage dan latensi buatan 80–140 ms.
  * ===================================================================== */
 var Demo = (function () {
-  var KUNCI = 'kh_demo_v12', S = null, cache = {}, nq = 0, simpan = null;
+  var KUNCI = 'kh_demo_v13', S = null, cache = {}, nq = 0, simpan = null;
   var AKUN = [
     { email: 'rina@contoh.co.id', nama: 'Rina Kusuma', label: 'Admin HRD / Payroll', peran: 'admin', kid: 'KRY-RINA' },
     { email: 'budi@contoh.co.id', nama: 'Budi Santoso', label: 'Atasan / Supervisor', peran: 'atasan', kid: 'KRY-BUDI' },
     { email: 'ahmad@contoh.co.id', nama: 'Ahmad Fauzi', label: 'Karyawan', peran: 'karyawan', kid: 'KRY-AHMAD' },
     { email: 'direktur@contoh.co.id', nama: 'Direktur Utama', label: 'Manajemen (view-only)', peran: 'manajemen', kid: '' }
   ];
-  var LOGIKA = ['inti', 'auth', 'karyawan', 'absensi', 'pengajuan', 'payroll', 'resign', 'dokumen', 'fitur', 'notif', 'contoh'];
+  var LOGIKA = ['inti', 'auth', 'karyawan', 'absensi', 'pengajuan', 'payroll', 'resign', 'dokumen', 'surat', 'fitur', 'notif', 'contoh'];
   function muatSkrip(src) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { no(new Error('Gagal memuat ' + src)); }; document.head.appendChild(s); }); }
   function hashSederhana(s) { var h = 5381; s = String(s); for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
   function b64(s) { return btoa(unescape(encodeURIComponent(s))).replace(/=+$/, ''); }
@@ -41,7 +41,9 @@ var Demo = (function () {
       log: function (s) { console.log('[demo]', s); }, antreanBaru: function () { nq++; }, sisaWaktu: function () { return 1e9; },
       simpanFoto: function (data) { var id = 'FOTO-' + (++S.n); S.f[id] = data; return id; },
       bacaFoto: function (id) { return S.f[id] || avatar(); },
-      bacaFile: function (id) { if (!S.f[id]) throw CC.galat('NOT_FOUND', 'Berkas demo tidak ditemukan.'); return { html: S.f[id] }; },
+      bacaFile: function (id) { if (!S.f[id]) throw CC.galat('NOT_FOUND', 'Berkas demo tidak ditemukan.'); var v = S.f[id]; return /^data:/.test(v) ? { data: v.split(',')[1] } : { html: v }; },
+      simpanBerkas: function (data) { var id = 'BRK-' + (++S.n); S.f[id] = data; return id; },
+      gambar: function (id) { return /^data:image/.test(S.f[id] || '') ? S.f[id] : ''; },
       pdfLangsung: function (html, nama) { return { nama: nama, html: html }; },
       rahasiaStatus: function () { return { FONNTE_TOKEN: { ada: false, samaran: '' }, AIRTABLE_TOKEN: { ada: false, samaran: '' }, AIRTABLE_BASE_ID: { ada: false, samaran: '' }, KUOTA_EMAIL: 100 }; },
       simpanRahasia: function (o) { Object.keys(o || {}).forEach(function (k) { if (k !== 'FONNTE_TOKEN') throw CC.galat('FORBIDDEN', 'Kunci ' + k + ' tidak boleh diubah dari aplikasi.'); }); },

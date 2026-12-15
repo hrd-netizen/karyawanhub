@@ -85,7 +85,8 @@ CC.A['resign.putuskan'] = ({
     db.all('Kontrak').forEach(function (x) { if (x.KaryawanID === k.id && x.Status === 'Aktif') db.update('Kontrak', x.id, { Status: 'Diakhiri' }); });
     db.all('Penempatan_Karyawan').forEach(function (x) { if (x.KaryawanID === k.id && (!x.TanggalSelesai || x.TanggalSelesai > r.TanggalEfektif) && x.TanggalMulai <= r.TanggalEfektif) db.update('Penempatan_Karyawan', x.id, { TanggalSelesai: r.TanggalEfektif }); });
     var surat = {
-      id: CC.id('SPK'), KaryawanID: k.id, Nomor: CC.nomorSurat('Surat_Pengalaman_Kerja', 'SPK', 'TanggalTerbit'), TanggalTerbit: CC.tgl(), Nama: k.Nama, Jabatan: k.Jabatan || '',
+      id: CC.id('SPK'), KaryawanID: k.id, Nomor: CC.nomorBaru('PENGALAMAN', CC.tgl(), {}, true), TanggalTerbit: CC.tgl(), Nama: k.Nama, Jabatan: k.Jabatan || '',
+      Departemen: k.Divisi || '', MasaMulai: k.TanggalMasuk, MasaAkhir: r.TanggalEfektif, AlasanBerhenti: 'Mengundurkan diri', FileTTD: '',
       PeriodeKerja: CC.tglPanjang(k.TanggalMasuk) + ' s.d. ' + CC.tglPanjang(r.TanggalEfektif), FileID: '', RiwayatUnduh: '[]'
     };
     db.insert('Surat_Pengalaman_Kerja', [surat]);

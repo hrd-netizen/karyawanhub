@@ -4,7 +4,7 @@
  * ===================================================================== */
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL || /TEMPEL|XXXX|^\s*$/.test(CFG.GAS_API_URL);
-var VERSI_APP = '1.2.0';
+var VERSI_APP = '1.3.0';
 
 /* ---------- utilitas ---------- */
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }

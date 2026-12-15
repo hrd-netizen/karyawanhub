@@ -38,6 +38,7 @@ CC.ringkasKaryawan = function (k) {
     AtasanID: k.AtasanID || '', Atasan: at ? at.Nama : '', TanggalMasuk: k.TanggalMasuk, TanggalKeluar: k.TanggalKeluar || '', Aktif: k.Aktif !== false,
     GajiPokok: CC.angka(k.GajiPokok), GajiProyek: CC.gajiStatus(k, 'Proyek'), GajiStandby: CC.gajiStatus(k, 'Standby'), DapatUMProyek: k.DapatUMProyek === true, DapatUMStandby: k.DapatUMStandby === true, TunjanganTetap: CC.angka(k.TunjanganTetap), KuotaCuti: k.KuotaCuti === '' || k.KuotaCuti == null ? CC.setAngka('KUOTA_CUTI_DEFAULT') : CC.angka(k.KuotaCuti),
     Bank: k.Bank || '', NoRekening: k.NoRekening || '', Alamat: k.Alamat || '',
+    NoKTP: k.NoKTP || '', TempatLahir: k.TempatLahir || '', TanggalLahir: k.TanggalLahir || '', JenisKelamin: k.JenisKelamin || '', Agama: k.Agama || '',
     penempatan: pen ? { id: pen.id, Status: pen.Status, LokasiID: pen.LokasiID, Lokasi: lok ? lok.Nama : '-', WajibSelfie: pen.WajibSelfie !== false } : null,
     kontrak: kon ? { id: kon.id, Nomor: kon.Nomor, Jenis: kon.Jenis, TanggalAkhir: kon.TanggalAkhir, status: CC.statusKontrak(kon), FileID: kon.FileID || '' } : null
   };
@@ -48,7 +49,7 @@ CC.A['karyawan.list'] = ({
   fn: function (ctx) {
     var c = CC.cakupan(ctx.u), db = CC.env.db;
     var rows = db.all('Karyawan').filter(function (k) { return !c || c[k.id]; }).map(CC.ringkasKaryawan);
-    if (ctx.u.peran !== 'admin') rows.forEach(function (r) { delete r.GajiPokok; delete r.GajiProyek; delete r.GajiStandby; delete r.TunjanganTetap; delete r.NoRekening; delete r.Bank; });
+    if (ctx.u.peran !== 'admin') rows.forEach(function (r) { delete r.GajiPokok; delete r.GajiProyek; delete r.GajiStandby; delete r.TunjanganTetap; delete r.NoRekening; delete r.Bank; delete r.NoKTP; delete r.TanggalLahir; delete r.TempatLahir; delete r.Agama; delete r.Alamat; });
     var aktif = rows.filter(function (r) { return r.Aktif; });
     return {
       rows: rows,
@@ -69,11 +70,11 @@ CC.A['karyawan.detail'] = ({
     var id = p.id || ctx.u.kid; CC.pastikanLihat(ctx.u, id);
     var db = CC.env.db, k = db.get('Karyawan', id); if (!k) throw CC.galat('NOT_FOUND', 'Karyawan tidak ditemukan.');
     var r = CC.ringkasKaryawan(k);
-    if (ctx.u.peran !== 'admin' && id !== ctx.u.kid) { delete r.GajiPokok; delete r.GajiProyek; delete r.GajiStandby; delete r.NoRekening; delete r.Bank; delete r.TunjanganTetap; }
+    if (ctx.u.peran !== 'admin' && id !== ctx.u.kid) { delete r.GajiPokok; delete r.GajiProyek; delete r.GajiStandby; delete r.NoRekening; delete r.Bank; delete r.TunjanganTetap; delete r.NoKTP; delete r.TanggalLahir; delete r.TempatLahir; delete r.Agama; delete r.Alamat; }
     r.riwayatPenempatan = db.all('Penempatan_Karyawan').filter(function (x) { return x.KaryawanID === id; }).sort(function (a, b) { return String(b.TanggalMulai).localeCompare(String(a.TanggalMulai)); })
       .map(function (x) { var l = db.get('Lokasi_Proyek', x.LokasiID); return { id: x.id, Status: x.Status, Lokasi: l ? l.Nama : '-', TanggalMulai: x.TanggalMulai, TanggalSelesai: x.TanggalSelesai || '', WajibSelfie: x.WajibSelfie !== false }; });
     r.riwayatKontrak = db.all('Kontrak').filter(function (x) { return x.KaryawanID === id; }).sort(function (a, b) { return String(b.TanggalMulai).localeCompare(String(a.TanggalMulai)); })
-      .map(function (x) { return { id: x.id, Nomor: x.Nomor, Jenis: x.Jenis, TanggalMulai: x.TanggalMulai, TanggalAkhir: x.TanggalAkhir, status: CC.statusKontrak(x), FileID: x.FileID || '' }; });
+      .map(function (x) { return { id: x.id, Nomor: x.Nomor, Jenis: x.Jenis, TanggalMulai: x.TanggalMulai, TanggalAkhir: x.TanggalAkhir, status: CC.statusKontrak(x), FileID: x.FileID || '', ttd: !!x.FileTTD }; });
     r.sisaCuti = CC.sisaCuti(id, CC.tgl().slice(0, 4));
     if (ctx.u.peran === 'admin') r.akun = db.all('Pengguna').filter(function (a) { return a.KaryawanID === id; }).map(function (a) { return { id: a.id, Email: a.Email, Peran: a.Peran, Aktif: a.Aktif !== false }; })[0] || null;
     return r;
@@ -83,23 +84,37 @@ CC.A['karyawan.detail'] = ({
 CC.A['karyawan.simpan'] = ({
   roles: ['admin'], tulis: true,
   fn: function (ctx, p) {
-    CC.wajib(p, ['NIK', 'Nama', 'Jabatan', 'Divisi', 'TanggalMasuk']);
-    var db = CC.env.db, nik = CC.teks(p.NIK, 30);
-    if (db.all('Karyawan').some(function (k) { return String(k.NIK) === nik && k.id !== p.id; })) throw CC.galat('CONFLICT', 'NIK sudah terdaftar.', { NIK: 'NIK harus unik' });
+    CC.wajib(p, ['Nama', 'Jabatan', 'Divisi', 'TanggalMasuk']);
+    var db = CC.env.db, nik = CC.teks(p.NIK, 30), lamaK = p.id ? db.get('Karyawan', p.id) : null;
+    if (nik && db.all('Karyawan').some(function (k) { return String(k.NIK) === nik && k.id !== p.id; })) throw CC.galat('CONFLICT', 'NIK sudah terdaftar.', { NIK: 'NIK harus unik' });
+    if (!nik) nik = lamaK && lamaK.NIK ? lamaK.NIK : CC.nomorBaru('NIK', p.TanggalMasuk, {}, true);   // v1.3: NIK otomatis dari menu Penomoran
+    if (p.NoKTP && !/^\d{8,20}$/.test(String(p.NoKTP).replace(/\s/g, ''))) throw CC.galat('VALIDATION', 'No. KTP/SIM hanya angka.', { NoKTP: 'Hanya angka (8–20 digit)' });
+    var komponen = !p.id && Array.isArray(p.Komponen) ? p.Komponen.slice(0, 20).filter(function (c) { return c && CC.angka(c.Nominal); }) : [];
+    komponen.forEach(function (c, i) {
+      if (CC.JENIS_KOMPONEN.indexOf(c.Jenis) < 0) throw CC.galat('VALIDATION', 'Komponen gaji baris ' + (i + 1) + ': jenis tidak dikenal.');
+      if (!CC.teks(c.Nama)) throw CC.galat('VALIDATION', 'Komponen gaji baris ' + (i + 1) + ': isi nama komponen.');
+    });
     if (p.Email && !CC.emailValid(p.Email)) throw CC.galat('VALIDATION', 'Format email tidak valid.', { Email: 'Format email tidak valid' });
     if (p.NoHP && !CC.hpValid(p.NoHP)) throw CC.galat('VALIDATION', 'Nomor HP tidak valid.', { NoHP: 'Contoh: 081234567890' });
     if (p.AtasanID && p.AtasanID === p.id) throw CC.galat('VALIDATION', 'Atasan tidak boleh diri sendiri.', { AtasanID: 'Pilih orang lain' });
     var d = {
       NIK: nik, Nama: CC.teks(p.Nama, 100), Email: CC.teks(p.Email).toLowerCase(), NoHP: CC.hp08(p.NoHP), Jabatan: CC.teks(p.Jabatan, 80), Divisi: CC.teks(p.Divisi, 60),
       AtasanID: CC.teks(p.AtasanID), StatusKerja: CC.teks(p.StatusKerja) || 'PKWT', TanggalMasuk: CC.teks(p.TanggalMasuk), GajiProyek: CC.angka(p.GajiProyek), GajiStandby: CC.angka(p.GajiStandby), GajiPokok: CC.angka(p.GajiStandby) || CC.angka(p.GajiProyek), DapatUMProyek: p.DapatUMProyek === true || p.DapatUMProyek === 'true', DapatUMStandby: p.DapatUMStandby === true || p.DapatUMStandby === 'true', TunjanganTetap: CC.angka(p.TunjanganTetap),
-      KuotaCuti: p.KuotaCuti === '' || p.KuotaCuti == null ? CC.setAngka('KUOTA_CUTI_DEFAULT') : CC.angka(p.KuotaCuti), Bank: CC.teks(p.Bank, 40), NoRekening: CC.teks(p.NoRekening, 40), Alamat: CC.teks(p.Alamat, 500), Aktif: true
+      KuotaCuti: p.KuotaCuti === '' || p.KuotaCuti == null ? CC.setAngka('KUOTA_CUTI_DEFAULT') : CC.angka(p.KuotaCuti), Bank: CC.teks(p.Bank, 40), NoRekening: CC.teks(p.NoRekening, 40), Alamat: CC.teks(p.Alamat, 500), Aktif: true,
+      NoKTP: String(p.NoKTP || '').replace(/\s/g, '').slice(0, 20), TempatLahir: CC.teks(p.TempatLahir, 60), TanggalLahir: CC.teks(p.TanggalLahir), JenisKelamin: CC.teks(p.JenisKelamin, 20), Agama: CC.teks(p.Agama, 30)
     };
+    if (lamaK && lamaK.Aktif === false) d.Aktif = false;
     var baru = !p.id, sandi = null;
     if (baru) { d.id = CC.id('KRY'); db.insert('Karyawan', [d]); p.id = d.id; if (p.buatAkun && d.Email) sandi = CC.buatAkunKaryawan(d, p.Peran || 'karyawan'); }
     else { if (!db.get('Karyawan', p.id)) throw CC.galat('NOT_FOUND', 'Karyawan tidak ditemukan.'); db.update('Karyawan', p.id, d); }
+    /* v1.3: komponen gaji awal (tunjangan/potongan berulang); ubah selanjutnya di Payroll → Komponen Gaji */
+    komponen.forEach(function (c) {
+      var basis = c.Jenis === 'Tunjangan' ? (CC.BASIS.indexOf(c.Basis) > -1 ? c.Basis : 'Bulanan') : '', sekali = basis === 'Sekali';
+      db.insert('Komponen_Gaji', [{ id: CC.id('KMP'), KaryawanID: p.id, Jenis: c.Jenis, Nama: CC.teks(c.Nama, 100), Basis: basis, Nominal: Math.abs(CC.angka(c.Nominal)), Periode: sekali ? (c.Periode || CC.periode()) : '', Berulang: !sekali }]);
+    });
     if (p.LokasiID) CC.tempatkan(p.id, p.LokasiID, p.StatusPenempatan || 'Proyek', p.TanggalPenempatan || d.TanggalMasuk, p.WajibSelfie !== false && p.WajibSelfie !== 'false');
     CC.audit(ctx, baru ? 'tambah_karyawan' : 'ubah_karyawan', 'Karyawan', p.id, d);
-    return { id: p.id, sandiSementara: sandi, akunEmail: sandi ? d.Email : '' };
+    return { id: p.id, NIK: d.NIK, komponen: komponen.length, sandiSementara: sandi, akunEmail: sandi ? d.Email : '' };
   }
 });
 
@@ -220,10 +235,12 @@ CC.A['kontrak.simpan'] = ({
     if (p.TanggalAkhir && p.TanggalAkhir < p.TanggalMulai) throw CC.galat('VALIDATION', 'Tanggal berakhir sebelum tanggal mulai.', { TanggalAkhir: 'Periksa tanggal' });
     var db = CC.env.db, kar = db.get('Karyawan', p.KaryawanID); if (!kar) throw CC.galat('NOT_FOUND', 'Karyawan tidak ditemukan.');
     var gp = CC.angka(p.GajiProyek) || CC.gajiStatus(kar, 'Proyek'), gs = CC.angka(p.GajiStandby) || CC.gajiStatus(kar, 'Standby'), gaji = gs || gp;
-    var d = { KaryawanID: kar.id, Jenis: p.Jenis, TanggalMulai: p.TanggalMulai, TanggalAkhir: p.TanggalAkhir || '', GajiPokok: gaji, GajiProyek: gp, GajiStandby: gs, Status: 'Aktif' };
-    if (p.id) { db.update('Kontrak', p.id, d); }
+    var d = { KaryawanID: kar.id, Jenis: p.Jenis, TanggalMulai: p.TanggalMulai, TanggalAkhir: p.Jenis === 'PKWTT' ? '' : (p.TanggalAkhir || ''), GajiPokok: gaji, GajiProyek: gp, GajiStandby: gs, Status: 'Aktif',
+      TanggalSurat: p.TanggalSurat || p.TanggalMulai, Jabatan: CC.teks(p.Jabatan, 80) || kar.Jabatan || '', POH: CC.teks(p.POH, 60) || CC.set('KOTA_PERUSAHAAN') };
+    var nomorV = { jenis: p.Jenis === 'PKWTT' ? 'PKWTT' : 'PKWT', p: CC.akhiranPerpanjangan(kar.id, p.Jenis, p.id) };
+    if (p.id) { var ktLama = db.get('Kontrak', p.id); if (!ktLama) throw CC.galat('NOT_FOUND', 'Kontrak tidak ditemukan.'); if (CC.teks(p.Nomor) && CC.teks(p.Nomor) !== ktLama.Nomor) d.Nomor = CC.nomorAtauBaru('KONTRAK', p.Nomor, p.id); d.Status = ktLama.Status || 'Aktif'; db.update('Kontrak', p.id, d); }
     else {
-      d.id = CC.id('KTR'); d.Nomor = CC.nomorSurat('Kontrak', p.Jenis === 'PKWTT' ? 'PKWTT' : 'PKWT', 'Dibuat'); d.Dibuat = CC.tgl(); d.FileID = '';
+      d.id = CC.id('KTR'); d.Nomor = CC.nomorAtauBaru('KONTRAK', p.Nomor, '', d.TanggalSurat, nomorV); d.Dibuat = CC.tgl(); d.FileID = ''; d.FileTTD = '';
       db.all('Kontrak').forEach(function (x) { if (x.KaryawanID === kar.id && x.Status === 'Aktif') db.update('Kontrak', x.id, { Status: 'Diperpanjang' }); });
       db.insert('Kontrak', [d]); p.id = d.id;
     }

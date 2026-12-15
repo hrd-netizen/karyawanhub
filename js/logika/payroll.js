@@ -1,6 +1,6 @@
 /* =====================================================================
  * KaryawanHub — LOGIKA PAYROLL BULANAN (proyek & standby) + SLIP GAJI
- * Gaji      = Σ hari proyek × (gaji proyek ÷ pembagi) + Σ hari standby × (gaji standby ÷ pembagi); pembagi 30, Februari 28/29
+ * Gaji      = Σ hari proyek × (gaji proyek ÷ pembagi) + Σ hari standby × (gaji standby ÷ pembagi); pembagi = jumlah hari bulan itu (28/29/30/31)
  * Uang makan = per hari hadir sesuai tarif lokasi & status, hanya untuk karyawan yang berhak (+ cuti standby, FPD)
  * Total     = gaji + tunjangan + lembur + uang makan − (terlambat + cicilan kasbon + potongan lain + pajak + iuran)
  * Kasbon    = tabel Kasbon (pokok, jumlah cicilan, cicilan/bulan, mulai periode); tiap periode dipotong 1 cicilan, dihitung dari periode sehingga hitung ulang selalu konsisten
@@ -24,7 +24,7 @@ CC.karyawanPeriode = function (ym) {
 
 /* Hitung satu slip (murni; `data` disiapkan sekali untuk seluruh periode) — aturan v1.1:
  * - Setiap HARI KALENDER dalam masa kerja dibayar gaji harian = gaji bulanan status hari itu ÷ pembagi
- *   (pembagi 30; Februari 28/29). Bulan 31 hari: hari ke-31 tetap dibayar. Hari alfa tidak dibayar.
+ *   (pembagi = jumlah hari kalender bulan itu: 28/29/30/31). Penuh sebulan = tepat 1× gaji bulanan. Hari alfa tidak dibayar.
  * - Status hari: Proyek / Standby mengikuti penempatan; cuti, sakit, izin dibayar tarif status penempatan hari itu;
  *   FPD dibayar tarif PROYEK.
  * - Uang makan (hanya bila karyawan berhak untuk status itu): hari hadir (absen) sesuai tarif lokasi;

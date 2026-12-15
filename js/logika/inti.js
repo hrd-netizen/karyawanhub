@@ -5,7 +5,7 @@
  * ===================================================================== */
 var CC = CC || {};
 CC.A = CC.A || {};
-CC.VERSI = '1.2.0';
+CC.VERSI = '1.3.0';
 
 CC.PERAN = { admin: 'Admin HRD / Payroll', atasan: 'Atasan / Supervisor', karyawan: 'Karyawan', manajemen: 'Manajemen' };
 CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];
@@ -14,8 +14,8 @@ CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];
  * Tipe: t=teks, l=teks panjang, n=angka, d=tanggal (yyyy-MM-dd), b=centang, e=email, a=lampiran Airtable (tidak dimuat ke cache)
  * Kolom pertama selalu `id` (field utama). Relasi disimpan sebagai ID teks. */
 CC.SKEMA = {
-  Karyawan: 'id NIK Nama Email:e NoHP Jabatan Divisi AtasanID StatusKerja TanggalMasuk:d TanggalKeluar:d GajiPokok:n GajiProyek:n GajiStandby:n DapatUMProyek:b DapatUMStandby:b TunjanganTetap:n KuotaCuti:n Bank NoRekening Alamat:l Aktif:b',
-  Kontrak: 'id KaryawanID Nomor Jenis TanggalMulai:d TanggalAkhir:d GajiPokok:n GajiProyek:n GajiStandby:n Status FileID Dibuat Berkas:a',
+  Karyawan: 'id NIK Nama Email:e NoHP Jabatan Divisi AtasanID StatusKerja TanggalMasuk:d TanggalKeluar:d GajiPokok:n GajiProyek:n GajiStandby:n DapatUMProyek:b DapatUMStandby:b TunjanganTetap:n KuotaCuti:n Bank NoRekening Alamat:l Aktif:b NoKTP TempatLahir TanggalLahir:d JenisKelamin Agama',
+  Kontrak: 'id KaryawanID Nomor Jenis TanggalMulai:d TanggalAkhir:d GajiPokok:n GajiProyek:n GajiStandby:n Status FileID Dibuat Berkas:a TanggalSurat:d Jabatan POH FileTTD',
   Lokasi_Proyek: 'id Nama Jenis Alamat:l Lat:n Lng:n Radius:n JamMasuk JamPulang Aktif:b',
   Tarif_Uang_Makan: 'id LokasiID Status Nominal:n BerlakuMulai:d BerlakuSampai:d',
   Penempatan_Karyawan: 'id KaryawanID LokasiID Status TanggalMulai:d TanggalSelesai:d WajibSelfie:b',
@@ -26,7 +26,11 @@ CC.SKEMA = {
   Payroll_Periode: 'id Status TotalBiaya:n TotalUangMakan:n UangMakanProyek:n UangMakanStandby:n JumlahKaryawan:n Anomali:l Revisi:n DikunciOleh DikunciPada',
   Slip_Gaji: 'id PeriodeID KaryawanID Nama Jabatan Divisi Pembagi:n HariDibayar:n GajiProyek:n GajiStandby:n HariProyek:n HariStandby:n UangMakanProyek:n UangMakanStandby:n RincianLokasi:l GajiPokok:n Tunjangan:n JamLembur:n Lembur:n MenitTerlambat:n PotTerlambat:n HariAlfa:n PotAlfa:n Kasbon:n PotLain:n Pajak:n Iuran:n Total:n FileID Terkirim:b Revisi:n Berkas:a',
   Resign: 'id KaryawanID TanggalPengajuan:d TanggalEfektif:d Alasan:l Status ApproverAtasan ApproverHRD Checklist:l SuratID',
-  Surat_Pengalaman_Kerja: 'id KaryawanID Nomor TanggalTerbit:d Nama Jabatan PeriodeKerja FileID RiwayatUnduh:l Berkas:a',
+  Surat_Pengalaman_Kerja: 'id KaryawanID Nomor TanggalTerbit:d Nama Jabatan PeriodeKerja FileID RiwayatUnduh:l Berkas:a Departemen MasaMulai:d MasaAkhir:d AlasanBerhenti FileTTD',
+  Offering_Letter: 'id KaryawanID Nomor Tanggal:d Nama Email:e NoHP Alamat:l Posisi Rincian:l Catatan:l Status FileID FileTTD Berkas:a Dibuat',
+  Surat_Keterangan_Kerja: 'id KaryawanID Nomor Tanggal:d Nama NIK Jabatan Keperluan:l FileID FileTTD Berkas:a Dibuat',
+  Surat_Pemberhentian: 'id KaryawanID KontrakID Nomor Tanggal:d Nama Jabatan NomorPKWT MasaMulai:d MasaAkhir:d TanggalBerakhir:d Judul Perihal Isi:l Tembusan:l FileID FileTTD Berkas:a Dibuat',
+  Penomoran: 'id Label Format Digit:n Reset Hitungan:l Diubah',
   Catatan: 'id KaryawanID Judul Isi:l Warna Penulis Tanggal',
   Target: 'id Nama Kategori PemilikJenis PemilikID NilaiTarget:n NilaiRealisasi:n Satuan Periode Status',
   Jadwal: 'id Judul Jenis Tanggal:d JamMulai JamSelesai LokasiID KaryawanID Catatan:l',
@@ -49,8 +53,8 @@ CC.TUNJANGAN = [
   ['Tunjangan Jabatan', 'Bulanan'], ['Tunjangan Akselerasi', 'Bulanan'], ['Tunjangan Komunikasi', 'Bulanan'], ['Tunjangan Lembur', 'Bulanan'], ['Kompensasi', 'Sekali']
 ];
 CC.JENIS_KOMPONEN = ['Tunjangan', 'Potongan'];   // kasbon & cicilan dikelola di tabel Kasbon (v1.2)
-/* Pembagi gaji harian: 30 hari, kecuali Februari = jumlah hari Februari (28/29) */
-CC.pembagi = function (ym) { return +ym.slice(5, 7) === 2 ? CC.keTanggal(CC.akhirBulan(ym)).getDate() : 30; };
+/* v1.3: gaji per hari = gaji bulanan ÷ jumlah hari kalender bulan itu (28/29/30/31) */
+CC.pembagi = function (ym) { return CC.keTanggal(CC.akhirBulan(ym)).getDate(); };
 /* Gaji bulanan per status (cadangan: GajiPokok lama) */
 CC.gajiStatus = function (k, status) {
   var v = CC.angka(status === 'Proyek' ? k.GajiProyek : k.GajiStandby);
@@ -66,8 +70,16 @@ CC.SET_DEFAULT = {
   NAMA_PERUSAHAAN: 'PT Contoh Karya Mandiri',
   ALAMAT_PERUSAHAAN: 'Jl. Merdeka No. 1, Jakarta',
   KOTA_PERUSAHAAN: 'Jakarta',
-  PENANDATANGAN: 'Manajer HRD',
+  PENANDATANGAN: 'HRD',                // penanda tangan surat HRD (keterangan, pengalaman, pemberhentian)
   NAMA_PENANDATANGAN: 'Rina Kusuma',
+  KODE_PERUSAHAAN: 'CKM',              // dipakai {kode} di format nomor surat
+  NAMA_DIREKTUR: 'Direktur Utama',     // PIHAK PERTAMA kontrak & penanda tangan offering letter
+  JABATAN_DIREKTUR: 'Direktur Utama',
+  ALAMAT_DIREKTUR: '',
+  TTD_DIGITAL: 'ya',                   // ya = cap & tanda tangan gambar dicetak di PDF
+  JAM_KERJA_MINGGU: 40, HARI_KERJA_BULAN: 30, MASA_PEMBERITAHUAN: 30, KOMPENSASI_RESIGN: '1 (satu) bulan gaji',
+  PENYELESAIAN_DI: 'Dinas Tenaga Kerja dan Transmigrasi', TEMBUSAN_DEFAULT: 'Arsip HRD',
+  LOGO_ID: '', CAP_ID: '', TTD_DIREKTUR_ID: '', TTD_HRD_ID: '',
   ZONA_LABEL: 'WIB',
   HARI_KERJA: '1,2,3,4,5,6',          // 0=Minggu … 6=Sabtu
   LIBUR: '',                           // daftar yyyy-MM-dd dipisah koma

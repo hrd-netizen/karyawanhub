@@ -10,21 +10,53 @@ function formKaryawan(k) {
   Promise.all([Q('karyawan.list', {}), Q('lokasi.list', {})]).then(function (x) {
     var semua = x[0].rows, lok = x[1].lokasi, baru = !k;
     var fields = [
-      { judul: 'Identitas' }, { k: 'NIK', label: 'NIK karyawan', wajib: true, ph: 'KH-2026-001' }, { k: 'Nama', label: 'Nama lengkap', wajib: true },
+      { judul: 'Identitas' }, { k: 'NIK', label: 'NIK karyawan', ph: baru ? 'Otomatis' : '', bantuan: baru ? 'Kosongkan agar dibuat otomatis (tanggal masuk + urutan, atur di menu Penomoran).' : '' }, { k: 'Nama', label: 'Nama lengkap', wajib: true },
+      { k: 'NoKTP', label: 'No. KTP / SIM', ph: '3172…', inputmode: 'numeric' }, { k: 'JenisKelamin', label: 'Jenis kelamin', type: 'select', opsi: ['Laki-Laki', 'Perempuan'] },
+      { k: 'TempatLahir', label: 'Tempat lahir' }, { k: 'TanggalLahir', label: 'Tanggal lahir', type: 'date' }, { k: 'Agama', label: 'Agama', type: 'select', opsi: ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu', 'Lainnya'] },
       { k: 'Email', label: 'Email', type: 'email' }, { k: 'NoHP', label: 'No. HP / WhatsApp', type: 'tel', ph: '0812…' },
       { judul: 'Pekerjaan' }, { k: 'Jabatan', label: 'Jabatan', wajib: true }, { k: 'Divisi', label: 'Divisi', wajib: true },
       { k: 'AtasanID', label: 'Atasan langsung', type: 'select', opsi: semua.filter(function (r) { return r.Aktif && (!k || r.id !== k.id); }).map(function (r) { return { v: r.id, l: r.Nama + ' — ' + r.Jabatan }; }), kosong: '— Tidak ada —' },
       { k: 'StatusKerja', label: 'Status kerja', type: 'select', kosong: false, opsi: ['PKWT', 'PKWTT', 'Harian', 'Magang'] },
       { k: 'TanggalMasuk', label: 'Tanggal masuk', type: 'date', wajib: true, def: tglISO() }, { k: 'KuotaCuti', label: 'Kuota cuti / tahun', type: 'number', def: 12 },
-      { judul: 'Gaji & uang makan' }, { k: 'GajiProyek', label: 'Gaji proyek / bulan', type: 'rupiah', wajib: true, bantuan: 'Dibayar harian ÷ 30 (Februari ÷ 28/29) saat berstatus proyek.' }, { k: 'GajiStandby', label: 'Gaji standby / bulan', type: 'rupiah', wajib: true, bantuan: 'Dibayar harian ÷ 30 saat berstatus standby.' }, { k: 'DapatUMProyek', label: 'Berhak uang makan saat proyek', type: 'checkbox', def: true }, { k: 'DapatUMStandby', label: 'Berhak uang makan saat standby', type: 'checkbox', def: true }, { k: 'TunjanganTetap', label: 'Tunjangan tetap lain (bulanan)', type: 'rupiah', bantuan: 'Tunjangan rinci (THR, kehadiran, transport, jabatan, …) diatur di Payroll → Komponen Gaji.' },
+      { judul: 'Gaji & uang makan' }, { k: 'GajiProyek', label: 'Gaji proyek / bulan', type: 'rupiah', wajib: true, bantuan: 'Per hari = gaji proyek ÷ jumlah hari bulan itu (28–31), saat berstatus proyek.' }, { k: 'GajiStandby', label: 'Gaji standby / bulan', type: 'rupiah', wajib: true, bantuan: 'Per hari = gaji standby ÷ jumlah hari bulan itu (28–31), saat berstatus standby.' }, { k: 'DapatUMProyek', label: 'Berhak uang makan saat proyek', type: 'checkbox', def: true }, { k: 'DapatUMStandby', label: 'Berhak uang makan saat standby', type: 'checkbox', def: true }, { k: 'TunjanganTetap', label: 'Tunjangan tetap lain (bulanan)', type: 'rupiah', bantuan: 'Tunjangan rinci (THR, kehadiran, transport, jabatan, …) diatur di Payroll → Komponen Gaji.' },
       { k: 'Bank', label: 'Bank' }, { k: 'NoRekening', label: 'No. rekening' }, { k: 'Alamat', label: 'Alamat', type: 'textarea' }
     ];
     if (baru) fields = fields.concat([{ judul: 'Penempatan awal' }, { k: 'LokasiID', label: 'Lokasi', type: 'select', opsi: lok.filter(function (l) { return l.Aktif; }).map(function (l) { return { v: l.id, l: l.Nama + ' (' + l.Jenis + ')' }; }) }, { k: 'StatusPenempatan', label: 'Status', type: 'select', kosong: false, opsi: ['Proyek', 'Standby'] }, { k: 'WajibSelfie', label: 'Wajib selfie saat absen', type: 'checkbox', def: true },
       { judul: 'Akun aplikasi' }, { k: 'buatAkun', label: 'Buatkan akun login (perlu email)', type: 'checkbox', def: true }, { k: 'Peran', label: 'Peran', type: 'select', kosong: false, opsi: [{ v: 'karyawan', l: 'Karyawan' }, { v: 'atasan', l: 'Atasan / Supervisor' }, { v: 'admin', l: 'Admin HRD' }, { v: 'manajemen', l: 'Manajemen' }] }]);
+    var elK = null;
     Form.buka({ judul: baru ? 'Tambah Karyawan' : 'Ubah Data ' + k.Nama, fields: fields, nilai: k, lebar: true,
-      simpan: function (d) { if (d.LokasiID === '') delete d.LokasiID; return T('karyawan.simpan', d); },
-      setelah: function (r, d) { toast(baru ? 'Karyawan ditambahkan' : 'Data diperbarui', 'ok'); Router.muatUlang(); if (r.sandiSementara) tampilSandi('Akun dibuat', r.akunEmail, r.sandiSementara); } });
+      tambahan: function (el) { elK = el; pasangKomponenAwal(el, baru); },
+      simpan: function (d) { if (d.LokasiID === '') delete d.LokasiID; if (baru) d.Komponen = bacaKomponenAwal(elK); return T('karyawan.simpan', d); },
+      setelah: function (r, d) { toast(baru ? 'Karyawan ditambahkan' + (r.NIK ? ' · NIK ' + r.NIK : '') + (r.komponen ? ' · ' + r.komponen + ' komponen gaji' : '') : 'Data diperbarui', 'ok'); Router.muatUlang(); if (r.sandiSementara) tampilSandi('Akun dibuat', r.akunEmail, r.sandiSementara); } });
   }, gagal);
+}
+/* v1.3: komponen gaji diisi sekaligus saat tambah karyawan; ubah berikutnya di Payroll → Komponen Gaji */
+function barisKomponen(c) {
+  c = c || { Jenis: 'Tunjangan', Basis: 'Bulanan' };
+  return '<div class="kmp-r"><select class="inp" data-kj><option' + (c.Jenis === 'Tunjangan' ? ' selected' : '') + '>Tunjangan</option><option' + (c.Jenis === 'Potongan' ? ' selected' : '') + '>Potongan</option></select>' +
+    '<input class="inp kmp-n" data-kn list="dlTunj" placeholder="Nama komponen" value="' + esc(c.Nama || '') + '">' +
+    '<select class="inp" data-kb>' + ['Bulanan', 'Per hari hadir', 'Per hari proyek', 'Per hari standby', 'Sekali'].map(function (b) { return '<option' + (b === c.Basis ? ' selected' : '') + '>' + b + '</option>'; }).join('') + '</select>' +
+    '<input class="inp" data-kv inputmode="numeric" placeholder="Nominal" value="' + (c.Nominal ? angka(c.Nominal) : '') + '"><button type="button" class="btn ik sm o" data-kh aria-label="Hapus komponen">' + ik('x', 's') + '</button></div>';
+}
+function pasangKomponenAwal(el, baru) {
+  var form = $('form', el), sisip = $$('.tebal', form).filter(function (h) { return /Penempatan awal/.test(h.textContent); })[0];
+  var box = document.createElement('div');
+  if (!baru) { box.innerHTML = '<p class="muted kecil" style="margin:8px 0 0">' + ik('wallet', 's') + ' Komponen gaji (tunjangan & potongan) karyawan ini diubah di menu <b>Payroll → Komponen Gaji</b>.</p>'; form.insertBefore(box, form.lastElementChild); return; }
+  box.innerHTML = '<div class="tebal" style="margin-top:6px">Komponen gaji</div><p class="muted kecil" style="margin:2px 0 8px">Tunjangan & potongan tetap yang langsung ikut dihitung di payroll setiap bulan. Bisa diubah nanti di Payroll → Komponen Gaji.</p>' +
+    '<datalist id="dlTunj">' + TUNJANGAN.map(function (t) { return '<option value="' + esc(t[0]) + '">'; }).join('') + '</datalist><div id="kmpR"></div><button type="button" class="btn sm o" id="kmpT">' + ik('plus', 's') + ' Tambah komponen</button>';
+  form.insertBefore(box, sisip || form.lastElementChild);
+  var rows = $('#kmpR', box);
+  $('#kmpT', box).addEventListener('click', function () { rows.insertAdjacentHTML('beforeend', barisKomponen()); });
+  rows.addEventListener('click', function (e) { var b = e.target.closest('[data-kh]'); if (b) b.closest('.kmp-r').remove(); });
+  rows.addEventListener('input', function (e) {
+    var t = e.target, r = t.closest('.kmp-r');
+    if (t.hasAttribute('data-kv')) { var n = t.value.replace(/\D/g, ''); t.value = n ? angka(n) : ''; }
+    if (t.hasAttribute('data-kn')) { var m = TUNJANGAN.filter(function (x) { return x[0] === t.value; })[0]; if (m) $('[data-kb]', r).value = m[1]; }
+  });
+  rows.addEventListener('change', function (e) { if (e.target.hasAttribute('data-kj')) { var r = e.target.closest('.kmp-r'); $('[data-kb]', r).style.visibility = e.target.value === 'Potongan' ? 'hidden' : ''; } });
+}
+function bacaKomponenAwal(el) {
+  return $$('.kmp-r', el).map(function (r) { return { Jenis: $('[data-kj]', r).value, Nama: $('[data-kn]', r).value.trim(), Basis: $('[data-kb]', r).value, Nominal: Number($('[data-kv]', r).value.replace(/\D/g, '')) || 0 }; }).filter(function (c) { return c.Nama && c.Nominal; });
 }
 function formKontrak(kid) {
   Q('karyawan.list', {}).then(function (x) {
@@ -33,6 +65,8 @@ function formKontrak(kid) {
       { k: 'KaryawanID', label: 'Karyawan', type: 'select', wajib: true, penuh: true, opsi: x.rows.filter(function (r) { return r.Aktif; }).map(function (r) { return { v: r.id, l: r.Nama + ' — ' + r.Jabatan }; }) },
       { k: 'Jenis', label: 'Jenis kontrak', type: 'select', kosong: false, opsi: ['PKWT', 'PKWTT'] }, { k: 'GajiProyek', label: 'Gaji proyek (kosong = saat ini)', type: 'rupiah' }, { k: 'GajiStandby', label: 'Gaji standby (kosong = saat ini)', type: 'rupiah' },
       { k: 'TanggalMulai', label: 'Mulai', type: 'date', wajib: true, def: tglISO() }, { k: 'TanggalAkhir', label: 'Berakhir (PKWT)', type: 'date', def: tglISO(akhir) },
+      { k: 'TanggalSurat', label: 'Tanggal ditandatangani (kosong = tanggal mulai)', type: 'date' }, { k: 'POH', label: 'Point of Hire (POH)', ph: 'Jakarta' },
+      { k: 'Jabatan', label: 'Jabatan di kontrak (kosong = jabatan saat ini)' }, { k: 'Nomor', label: 'Nomor kontrak (opsional)', bantuan: 'Kosongkan agar dibuat otomatis, mis. 041/MCA/PKWT-P2/XI/2025.' },
       { k: 'kirimEmail', label: 'Kirim PDF ke email karyawan', type: 'checkbox', def: true }
     ], nilai: { KaryawanID: kid || '' }, label: 'Buat Kontrak', simpan: function (d) { return T('kontrak.simpan', d); }, setelah: function (r) { toast(r.pesan, 'ok'); Router.muatUlang(); } });
   }, gagal);
@@ -50,14 +84,16 @@ function formPenempatan(kid, nama) {
 function detailKaryawan(id) {
   Q('karyawan.detail', { id: id }).then(function (k) {
     var h = '<div class="row nw" style="gap:14px;margin-bottom:12px"><span class="av" style="width:60px;height:60px">' + esc(inisial(k.Nama)) + '</span><div class="grow"><b style="font-size:18px">' + esc(k.Nama) + '</b><div class="muted kecil">' + esc(k.NIK) + ' · ' + esc(k.Jabatan) + ' · ' + esc(k.Divisi) + '</div><div class="row" style="margin-top:6px">' + tag(k.Aktif ? 'Aktif' : 'Nonaktif', k.Aktif ? 'low' : 'abu') + (k.penempatan ? tag(k.penempatan.Status, k.penempatan.Status === 'Proyek' ? 'ungu' : 'abu') + '<span class="tag abu">' + esc(k.penempatan.Lokasi) + '</span>' : '') + '</div></div></div>';
-    h += '<div class="gk"><div class="card flat">' + [['Email', k.Email], ['No. HP', k.NoHP], ['Atasan', k.Atasan], ['Status kerja', k.StatusKerja], ['Tanggal masuk', tglP(k.TanggalMasuk)], ['Gaji proyek', rp(k.GajiProyek)], ['Gaji standby', rp(k.GajiStandby)], ['Uang makan', (k.DapatUMProyek ? 'Proyek ✓' : 'Proyek ✗') + ' · ' + (k.DapatUMStandby ? 'Standby ✓' : 'Standby ✗')], ['Tunjangan tetap lain', rp(k.TunjanganTetap)], ['Sisa cuti', k.sisaCuti.sisa + ' / ' + k.sisaCuti.kuota + ' hari'], ['Rekening', (k.Bank || '-') + ' ' + (k.NoRekening || '')], ['Akun', k.akun ? k.akun.Email + ' (' + k.akun.Peran + ')' : 'Belum ada']].map(function (r) { return '<div class="kv"><span class="k">' + r[0] + '</span><span class="v">' + esc(r[1] || '-') + '</span></div>'; }).join('') + '</div>';
-    h += '<div><div class="tebal">Riwayat kontrak</div>' + (k.riwayatKontrak.length ? k.riwayatKontrak.map(function (c) { return '<div class="kv"><span class="k">' + esc(c.Nomor) + '<small>' + esc(c.Jenis) + ' · ' + tglP(c.TanggalMulai, 1) + ' – ' + (c.TanggalAkhir ? tglP(c.TanggalAkhir, 1) : 'tetap') + '</small></span><span class="row nw">' + tag(c.status) + '<button class="btn ik sm o" data-kt="' + c.id + '" aria-label="Unduh kontrak">' + ik('download', 's') + '</button></span></div>'; }).join('') : '<p class="muted kecil">Belum ada kontrak.</p>') +
+    h += '<div class="gk"><div class="card flat">' + [['Email', k.Email], ['No. HP', k.NoHP], ['No. KTP / SIM', k.NoKTP || '-'], ['Tempat, tgl lahir', (k.TempatLahir || '-') + (k.TanggalLahir ? ', ' + tglP(k.TanggalLahir) : '')], ['Jenis kelamin · Agama', (k.JenisKelamin || '-') + ' · ' + (k.Agama || '-')], ['Atasan', k.Atasan], ['Status kerja', k.StatusKerja], ['Tanggal masuk', tglP(k.TanggalMasuk)], ['Gaji proyek', rp(k.GajiProyek)], ['Gaji standby', rp(k.GajiStandby)], ['Uang makan', (k.DapatUMProyek ? 'Proyek ✓' : 'Proyek ✗') + ' · ' + (k.DapatUMStandby ? 'Standby ✓' : 'Standby ✗')], ['Tunjangan tetap lain', rp(k.TunjanganTetap)], ['Sisa cuti', k.sisaCuti.sisa + ' / ' + k.sisaCuti.kuota + ' hari'], ['Rekening', (k.Bank || '-') + ' ' + (k.NoRekening || '')], ['Akun', k.akun ? k.akun.Email + ' (' + k.akun.Peran + ')' : 'Belum ada']].map(function (r) { return '<div class="kv"><span class="k">' + r[0] + '</span><span class="v">' + esc(r[1] || '-') + '</span></div>'; }).join('') + '</div>';
+    h += '<div><div class="tebal">Riwayat kontrak</div>' + (k.riwayatKontrak.length ? k.riwayatKontrak.map(function (c) { return '<div class="kv"><span class="k">' + esc(c.Nomor) + '<small>' + esc(c.Jenis) + ' · ' + tglP(c.TanggalMulai, 1) + ' – ' + (c.TanggalAkhir ? tglP(c.TanggalAkhir, 1) : 'tetap') + '</small></span><span class="row nw">' + tag(c.status) + '<button class="btn ik sm o" data-kt="' + c.id + '" aria-label="Unduh kontrak" title="Unduh PDF">' + ik('pdf', 's') + '</button><button class="btn ik sm o" data-up="' + c.id + '" data-j="kontrak" aria-label="Unggah kontrak bertanda tangan" title="Unggah PDF bertanda tangan">' + ik('upload', 's') + '</button>' + (c.ttd ? '<button class="btn ik sm soft" data-ttd="' + c.id + '" data-j="kontrak" aria-label="Unduh kontrak bertanda tangan" title="Unduh versi TTD">' + ik('download', 's') + '</button>' : '') + '</span></div>'; }).join('') : '<p class="muted kecil">Belum ada kontrak.</p>') +
       '<div class="tebal mt">Riwayat penempatan</div>' + (k.riwayatPenempatan.length ? k.riwayatPenempatan.map(function (p) { return '<div class="kv"><span class="k">' + esc(p.Lokasi) + '<small>' + tglP(p.TanggalMulai, 1) + ' – ' + (p.TanggalSelesai ? tglP(p.TanggalSelesai, 1) : 'sekarang') + (p.WajibSelfie ? '' : ' · tanpa selfie') + '</small></span>' + tag(p.Status, p.Status === 'Proyek' ? 'ungu' : 'abu') + '</div>'; }).join('') : '<p class="muted kecil">Belum ditempatkan.</p>') + '</div></div>';
     var tombol = [{ label: ik('edit', 's') + ' Ubah', aksi: function () { formKaryawan(k); } }, { label: ik('pin', 's') + ' Pindah penempatan', aksi: function () { formPenempatan(k.id, k.Nama); } }, { label: ik('pdf', 's') + ' Kontrak', kelas: 'p', aksi: function () { formKontrak(k.id); } }];
     var l = Lembar.buka({ judul: 'Detail Karyawan', isi: h + '<div class="row mt2">' + (k.akun ? '<button class="btn sm o" data-reset="' + k.akun.id + '">' + ik('lock', 's') + ' Reset sandi</button>' : (k.Email ? '<button class="btn sm o" data-akun>' + ik('user', 's') + ' Buat akun</button>' : '')) + '<button class="btn sm ' + (k.Aktif ? 'bahaya' : 'hijau') + '" data-aktif>' + (k.Aktif ? 'Nonaktifkan' : 'Aktifkan kembali') + '</button></div>', tombol: tombol, lebar: true });
     l.el.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
       if (b.hasAttribute('data-kt')) unduhDok('kontrak', b.getAttribute('data-kt'), b);
+      if (b.hasAttribute('data-up')) unggahTTD('kontrak', b.getAttribute('data-up'), b).then(function () { l.tutup(); });
+      if (b.hasAttribute('data-ttd')) unduhTTD('kontrak', b.getAttribute('data-ttd'), b);
       if (b.hasAttribute('data-reset')) konfirmasi('Reset kata sandi?', 'Sandi lama tidak berlaku dan semua sesi akun ini berakhir.', 'Reset').then(function (y) { if (y) T('pengguna.resetSandi', { id: b.getAttribute('data-reset') }).then(function (r) { l.tutup(); tampilSandi('Sandi baru', k.akun.Email, r.sandiSementara); }, gagal); });
       if (b.hasAttribute('data-akun')) T('pengguna.simpan', { Email: k.Email, Nama: k.Nama, Peran: 'karyawan', KaryawanID: k.id }).then(function (r) { l.tutup(); tampilSandi('Akun dibuat', k.Email, r.sandiSementara); Router.muatUlang(); }, gagal);
       if (b.hasAttribute('data-aktif')) konfirmasi(k.Aktif ? 'Nonaktifkan karyawan?' : 'Aktifkan kembali?', k.Aktif ? 'Akun login ikut dinonaktifkan. Data tetap tersimpan.' : 'Karyawan dan akunnya aktif kembali.', 'Lanjutkan', k.Aktif ? 'bahaya' : 'p').then(function (y) { if (y) T('karyawan.nonaktif', { id: k.id, aktif: !k.Aktif }).then(function () { l.tutup(); toast('Status diperbarui', 'ok'); Router.muatUlang(); }, gagal); });
