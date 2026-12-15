@@ -439,6 +439,22 @@ Router.daftar('notifikasi', {
 });
 
 /* ============================ PENGATURAN ============================ */
+/* Matriks otorisasi: baris = akun, kolom = menu/modul. Kosong sama sekali = "Belum diatur" (memakai akses bawaan peran). */
+function matriksOto(users, belum) {
+  var menu = CC.MENU.filter(function (m) { return m.id !== 'beranda' && m.id !== 'profil'; });
+  var h = '<div class="card mb"' + (belum.length ? ' style="background:var(--med-bg);color:var(--med)"' : '') + '><b>' + (belum.length ? belum.length + ' akun belum diatur otorisasinya' : 'Semua akun aktif sudah diatur otorisasinya') + '</b><div class="kecil" style="margin:4px 0 ' + (belum.length ? '8' : '0') + 'px">Centang menu/modul yang boleh dibuka tiap akun, lalu tekan Simpan pada barisnya. Baris tanpa centang = <b>belum diatur</b> dan memakai akses bawaan peran. Kolom abu-abu tidak tersedia untuk peran itu.</div>' + (belum.length ? '<button class="btn sm p" data-a="otoBawaan">Terapkan akses bawaan peran ke semua yang belum diatur</button>' : '') + '</div>';
+  h += '<div class="card"><div style="overflow-x:auto"><table class="tbl" style="min-width:' + (260 + menu.length * 78) + 'px"><thead><tr><th style="text-align:left;position:sticky;left:0;background:var(--surface,#fff)">Akun</th>' +
+    menu.map(function (m) { return '<th style="text-align:center;font-size:11px;white-space:normal;line-height:1.2">' + esc(m.label) + '</th>'; }).join('') + '<th></th></tr></thead><tbody>';
+  users.forEach(function (u) {
+    h += '<tr data-uid="' + esc(u.id) + '"' + (u.Aktif ? '' : ' style="opacity:.5"') + '><td style="position:sticky;left:0;background:var(--surface,#fff)"><b>' + esc(u.Nama) + '</b><small style="display:block">' + esc(u.Peran) + ' · ' + (u.BelumDiatur ? '<span style="color:var(--high,#c0392b)">Belum diatur</span>' : u.Otorisasi.length + ' menu') + '</small></td>';
+    menu.forEach(function (m) {
+      var boleh = m.roles.indexOf(u.Peran) > -1;
+      h += '<td style="text-align:center"><input type="checkbox" class="oto" value="' + m.id + '"' + (boleh ? '' : ' disabled') + (u.Otorisasi.indexOf(m.id) > -1 ? ' checked' : '') + ' aria-label="' + esc(m.label) + ' untuk ' + esc(u.Nama) + '"></td>';
+    });
+    h += '<td style="white-space:nowrap"><button class="btn sm o" data-a="otoSemua">Semua</button> <button class="btn sm o" data-a="otoNol">Kosong</button> <button class="btn sm p" data-a="otoSimpan">Simpan</button></td></tr>';
+  });
+  return h + '</tbody></table></div></div>';
+}
 Router.daftar('pengaturan', {
   judul: 'Pengaturan', kerangka: 'tabel',
   muat: function () { return [['pengaturan.get', {}], ['pengguna.list', {}]]; },
@@ -449,12 +465,13 @@ Router.daftar('pengaturan', {
       if (ctx.basi()) return;
       var v = x[0].nilai, users = x[1], belumOto = users.filter(function (u2) { return u2.Aktif && u2.BelumDiatur; });
       var h = hdrM('Pengaturan', { back: true }) + hdrD('Pengaturan', 'Perusahaan, aturan absensi & payroll, akun pengguna, migrasi data, dan log audit.');
-      h += '<div class="seg" style="margin-bottom:16px">' + [['umum', 'Umum'], ['akun', 'Akun & Otorisasi'], ['migrasi', 'Migrasi Data'], ['audit', 'Log Audit']].map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (st.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>';
+      h += '<div class="seg" style="margin-bottom:16px">' + [['umum', 'Umum'], ['akun', 'Akun'], ['oto', 'Otorisasi Menu' + (belumOto.length ? ' (' + belumOto.length + ')' : '')], ['migrasi', 'Migrasi Data'], ['audit', 'Log Audit']].map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (st.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>';
       var FS = [{ judul: 'Perusahaan' }, { k: 'NAMA_PERUSAHAAN', label: 'Nama perusahaan' }, { k: 'KOTA_PERUSAHAAN', label: 'Kota (tanda tangan surat)' }, { k: 'ALAMAT_PERUSAHAAN', label: 'Alamat (kop surat)', type: 'textarea' }, { k: 'PENANDATANGAN', label: 'Jabatan penanda tangan' }, { k: 'NAMA_PENANDATANGAN', label: 'Nama penanda tangan' }, { k: 'APP_URL', label: 'Alamat aplikasi (untuk tautan di pesan)', ph: 'https://…' }, { k: 'ZONA_LABEL', label: 'Label zona waktu', type: 'select', kosong: false, opsi: ['WIB', 'WITA', 'WIT'] },
         { judul: 'Absensi' }, { k: 'HARI_KERJA', label: 'Hari kerja (0=Min … 6=Sab)', ph: '1,2,3,4,5,6' }, { k: 'TOLERANSI_TERLAMBAT', label: 'Toleransi terlambat (menit)', type: 'number' }, { k: 'AKURASI_MAKS', label: 'Akurasi GPS maks. (meter)', type: 'number' }, { k: 'KECEPATAN_MAKS', label: 'Lonjakan lokasi (km/jam)', type: 'number' }, { k: 'LIBUR', label: 'Tanggal libur (yyyy-mm-dd, pisahkan koma)', type: 'textarea' },
         { judul: 'Payroll' }, { k: 'POT_PER_MENIT', label: 'Potongan per menit terlambat', type: 'rupiah' }, { k: 'LEMBUR_FAKTOR', label: 'Faktor lembur (× gaji/173 per jam)', type: 'number', step: 0.1 }, { k: 'PAJAK_PERSEN', label: 'Pajak (% bruto)', type: 'number', step: 0.1 }, { k: 'IURAN_PERSEN', label: 'Iuran BPJS (% gaji pokok)', type: 'number', step: 0.1 }, { k: 'KUOTA_CUTI_DEFAULT', label: 'Kuota cuti bawaan (hari)', type: 'number' }];
       if (st.tab === 'umum') h += '<div class="card"><div id="fUmum">' + Form.html(FS, v) + '</div><button class="btn p besar mt" data-a="simpan">' + ik('ok') + ' Simpan pengaturan</button></div><div class="card mt"><div class="card-h"><h2>Status server</h2></div><div class="kv"><span class="k">Mode</span><span class="v">' + (DEMO ? 'Demo (browser)' : 'Google Apps Script v' + esc(API.versiServer)) + '</span></div><div class="kv"><span class="k">Waktu respons terakhir</span><span class="v">' + API.lastMs + ' ms</span></div><div class="kv"><span class="k">Database</span><span class="v">Airtable ' + (x[0].rahasia.AIRTABLE_BASE_ID.ada ? esc(x[0].rahasia.AIRTABLE_BASE_ID.samaran) : '') + '</span></div><p class="muted kecil">Mengubah data langsung di Airtable? Jalankan <code>bersihkanCache</code> di editor Apps Script atau tunggu ≤ 1 jam.</p></div>';
       else if (st.tab === 'akun') h += (belumOto.length ? '<div class="card mb" style="background:var(--med-bg);color:var(--med)"><b>' + belumOto.length + ' akun belum diatur otorisasinya</b><div class="kecil" style="margin:4px 0 8px">Akun ini sementara memakai akses bawaan perannya. Buka akunnya lalu centang menu yang diizinkan, atau terapkan akses bawaan peran sekaligus.</div><button class="btn sm p" data-a="otoBawaan">Terapkan akses bawaan peran</button></div>' : '') + '<div class="row"><button class="btn p" data-a="akunBaru">' + ik('plus', 's') + ' Tambah akun</button></div><div class="card mt"><div id="tblU"></div></div>';
+      else if (st.tab === 'oto') h += matriksOto(users, belumOto);
       else if (st.tab === 'migrasi') h += '<div class="card"><div class="card-h"><h2>Impor data lama dari Google Sheets</h2><p>Spreadsheet lama hanya dibaca. Nama tab = nama tabel (Karyawan, Lokasi_Proyek, Absensi, …) dengan header sesuai kolom. Jalankan <b>Pindai</b> dulu, lalu <b>Impor</b>. Aman diulang (upsert berdasarkan NIK/Nomor/kunci alami).</p></div>' + (DEMO ? kosong('Tidak tersedia di mode demo', 'Migrasi berjalan di server Apps Script.', 'upload') : '<div class="fm"><label class="fld"><span>ID atau URL spreadsheet lama</span><input class="inp" id="srcId" placeholder="https://docs.google.com/spreadsheets/d/…"></label><label class="fld"><span>Tabel</span><select class="inp" id="srcTbl"><option value="semua">Semua tabel</option>' + ['Karyawan', 'Lokasi_Proyek', 'Tarif_Uang_Makan', 'Penempatan_Karyawan', 'Kontrak', 'Komponen_Gaji', 'Pengajuan', 'Absensi', 'Target', 'Catatan'].map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select></label><div class="row"><button class="btn o" data-a="pindai">' + ik('search', 's') + ' Pindai (dry-run)</button><button class="btn p" data-a="impor">' + ik('upload', 's') + ' Impor</button></div><div id="hasilMig"></div><p class="muted kecil">Template header: jalankan <code>buatTemplateMigrasi</code> di editor Apps Script.</p></div>') + '</div>';
       else h += '<div class="row" style="margin-bottom:12px">' + pilihPeriode(st.ym) + '</div><div class="card"><div id="tblAu"></div></div>';
       ctx.el.innerHTML = h;
@@ -467,6 +484,13 @@ Router.daftar('pengaturan', {
         var a = b.getAttribute('data-a');
         if (a === 'simpan') { b.classList.add('sibuk'); Form.baca($('#fUmum', ctx.el), FS).then(function (d) { return T('pengaturan.simpan', { nilai: d }); }).then(function () { b.classList.remove('sibuk'); toast('Pengaturan disimpan', 'ok'); }, function (er) { b.classList.remove('sibuk'); gagal(er); }); }
         else if (a === 'akunBaru') formAkun();
+        else if (a === 'otoSimpan') {
+          var tr = b.closest('tr'), u2 = users.filter(function (z) { return z.id === tr.getAttribute('data-uid'); })[0];
+          var pilih = Array.prototype.map.call(tr.querySelectorAll('input.oto:checked'), function (c) { return c.value; }).join(',');
+          b.classList.add('sibuk'); T('pengguna.simpan', { id: u2.id, Email: u2.Email, Nama: u2.Nama, Peran: u2.Peran, KaryawanID: u2.KaryawanID, Aktif: u2.Aktif, Otorisasi: pilih })
+            .then(function () { toast(pilih ? 'Otorisasi ' + u2.Nama + ' disimpan' : u2.Nama + ' kembali ke akses bawaan', 'ok'); Router.muatUlang(); }, function (er) { b.classList.remove('sibuk'); gagal(er); });
+        }
+        else if (a === 'otoSemua' || a === 'otoNol') { var tr2 = b.closest('tr'); tr2.querySelectorAll('input.oto:not(:disabled)').forEach(function (c) { c.checked = a === 'otoSemua'; }); }
         else if (a === 'otoBawaan') konfirmasi('Terapkan akses bawaan?', 'Semua akun aktif yang belum diatur diberi seluruh menu sesuai perannya. Anda bisa menyempitkannya per akun kapan saja.', 'Terapkan').then(function (y) { if (y) T('pengguna.terapkanBawaan', {}).then(function (r) { toast(r.jumlah + ' akun diatur', 'ok'); Router.muatUlang(); }, gagal); });
         else if (a === 'pindai' || a === 'impor') {
           var src = $('#srcId', ctx.el).value.trim(); if (!src) return toast('Isi ID spreadsheet', 'err');
