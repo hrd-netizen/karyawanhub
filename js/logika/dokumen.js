@@ -32,10 +32,11 @@ CC.htmlSlip = function (s) {
   var r = s.rincian || {}, tg = r.tarifGaji || {}, pb = s.Pembagi || 30, E = CC.esc, Rp = CC.rupiah;
   var item = function (nama, ket, nom, min) { return '<tr><td>' + nama + (ket ? '<div class="muted">' + ket + '</div>' : '') + '</td><td class="r nw">' + (min ? '−' : '') + Rp(nom) + '</td></tr>'; };
   var pend = '', pot = '';
-  if (s.HariProyek && CC.angka(s.GajiProyek)) pend += item('Gaji proyek', s.HariProyek + ' hari × ' + Rp(tg.proyek) + ' ÷ ' + pb, s.GajiProyek);
-  if (s.HariStandby && CC.angka(s.GajiStandby)) pend += item('Gaji standby', s.HariStandby + ' hari × ' + Rp(tg.standby) + ' ÷ ' + pb, s.GajiStandby);
+  var sg = r.segmen || {}, ketG = function (seg, hari, tarif) { return seg && seg.length > 1 ? seg.map(function (x) { return x[1] + ' hari × ' + Rp(x[0]) + ' ÷ ' + pb; }).join(' + ') : hari + ' hari × ' + Rp(tarif) + ' ÷ ' + pb; };
+  if (s.HariProyek && CC.angka(s.GajiProyek)) pend += item('Gaji proyek', ketG(sg.proyek, s.HariProyek, tg.proyek), s.GajiProyek);
+  if (s.HariStandby && CC.angka(s.GajiStandby)) pend += item('Gaji standby', ketG(sg.standby, s.HariStandby, tg.standby), s.GajiStandby);
   if (!s.HariProyek && !s.HariStandby && CC.angka(s.GajiPokok)) pend += item('Gaji', '', s.GajiPokok);
-  (r.tunjangan || []).forEach(function (t) { if (!CC.angka(t.total)) return; pend += item(E(t.nama), t.basis !== 'Bulanan' && t.basis !== 'Sekali' ? t.qty + ' hari × ' + Rp(t.nominal) : '', t.total); });
+  (r.tunjangan || []).forEach(function (t) { if (!CC.angka(t.total)) return; pend += item(E(t.nama), t.prorata ? t.prorata.hari + ' dari ' + t.prorata.pembagi + ' hari × ' + Rp(t.nominal) : t.basis !== 'Bulanan' && t.basis !== 'Sekali' ? t.qty + ' hari × ' + Rp(t.nominal) : '', t.total); });
   (r.lokasi || []).forEach(function (l) { if (!CC.angka(l.total)) return; pend += item('Uang makan ' + E(String(l.status).toLowerCase()), E(l.lokasi) + ' · ' + l.hari + ' hari × ' + (l.tarif === 'campuran' ? 'tarif campuran' : Rp(l.tarif)), l.total); });
   if (CC.angka(s.Lembur)) pend += item('Upah lembur', s.JamLembur + ' jam', s.Lembur);
   var potRinci = r.potongan;

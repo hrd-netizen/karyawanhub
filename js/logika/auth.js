@@ -9,6 +9,7 @@ CC.MENU = [
   { id: 'tugas', label: 'Tugas & Pengajuan', ikon: 'check', roles: ['admin', 'atasan', 'karyawan'] },
   { id: 'kalender', label: 'Kalender Kerja', ikon: 'calendar', roles: CC.SEMUA },
   { id: 'karyawan', label: 'Karyawan & Kontrak', ikon: 'badge', roles: ['admin'] },
+  { id: 'bpjs', label: 'BPJS', ikon: 'perisai', roles: ['admin'] },
   { id: 'lokasi', label: 'Lokasi & Penempatan', ikon: 'pin', roles: ['admin'] },
   { id: 'monitor', label: 'Monitoring Absensi', ikon: 'radar', roles: ['admin', 'atasan', 'manajemen'] },
   { id: 'payroll', label: 'Payroll', ikon: 'wallet', roles: ['admin'] },
@@ -33,7 +34,7 @@ CC.MENU_SELALU = { beranda: 1, profil: 1 };
 CC.MODUL_AKSI = {
   absensi: 'monitor', monitor: 'monitor', pengajuan: 'tugas', kalender: 'kalender', jadwal: 'kalender',
   kontrak: 'karyawan', payroll: 'payroll', komponen: 'payroll', kasbon: 'payroll', slip: 'slip', resign: 'resign',
-  surat: 'surat', offering: 'surat', skk: 'surat', pengalaman: 'surat', phk: 'surat', nomor: 'nomor', laporan: 'laporan', target: 'target', catatan: 'catatan', crm: 'notifikasi', blast: 'notifikasi', pengguna: 'pengaturan', audit: 'pengaturan'
+  surat: 'surat', offering: 'surat', bpjs: 'bpjs', dokkar: 'karyawan', gaji: 'payroll', skk: 'surat', pengalaman: 'surat', phk: 'surat', nomor: 'nomor', laporan: 'laporan', target: 'target', catatan: 'catatan', crm: 'notifikasi', blast: 'notifikasi', pengguna: 'pengaturan', audit: 'pengaturan'
 };
 CC.MODUL_AKSI_TUNGGAL = { 'absen.kirim': 'absen', 'karyawan.simpan': 'karyawan', 'karyawan.nonaktif': 'karyawan', 'lokasi.simpan': 'lokasi', 'tarif.simpan': 'lokasi', 'analitik.data': 'analitik',
   'notif.antrean': 'notifikasi', 'notif.ulangGagal': 'notifikasi', 'notif.uji': 'notifikasi', 'pengaturan.simpan': 'pengaturan' };

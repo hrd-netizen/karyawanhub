@@ -5,7 +5,7 @@
  * ===================================================================== */
 var CC = CC || {};
 CC.A = CC.A || {};
-CC.VERSI = '1.3.0';
+CC.VERSI = '1.4.1';
 
 CC.PERAN = { admin: 'Admin HRD / Payroll', atasan: 'Atasan / Supervisor', karyawan: 'Karyawan', manajemen: 'Manajemen' };
 CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];
@@ -15,13 +15,14 @@ CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];
  * Kolom pertama selalu `id` (field utama). Relasi disimpan sebagai ID teks. */
 CC.SKEMA = {
   Karyawan: 'id NIK Nama Email:e NoHP Jabatan Divisi AtasanID StatusKerja TanggalMasuk:d TanggalKeluar:d GajiPokok:n GajiProyek:n GajiStandby:n DapatUMProyek:b DapatUMStandby:b TunjanganTetap:n KuotaCuti:n Bank NoRekening Alamat:l Aktif:b NoKTP TempatLahir TanggalLahir:d JenisKelamin Agama',
-  Kontrak: 'id KaryawanID Nomor Jenis TanggalMulai:d TanggalAkhir:d GajiPokok:n GajiProyek:n GajiStandby:n Status FileID Dibuat Berkas:a TanggalSurat:d Jabatan POH FileTTD',
+  Kontrak: 'id KaryawanID Nomor Jenis TanggalMulai:d TanggalAkhir:d GajiPokok:n GajiProyek:n GajiStandby:n Status FileID Dibuat Berkas:a TanggalSurat:d Jabatan POH FileTTD Komponen:l',
   Lokasi_Proyek: 'id Nama Jenis Alamat:l Lat:n Lng:n Radius:n JamMasuk JamPulang Aktif:b',
   Tarif_Uang_Makan: 'id LokasiID Status Nominal:n BerlakuMulai:d BerlakuSampai:d',
   Penempatan_Karyawan: 'id KaryawanID LokasiID Status TanggalMulai:d TanggalSelesai:d WajibSelfie:b',
   Absensi: 'id KaryawanID Tanggal:d Periode JamMasuk JamPulang LatMasuk:n LngMasuk:n JarakMasuk:n AkurasiMasuk:n LatPulang:n LngPulang:n JarakPulang:n FotoMasuk FotoPulang Status MenitTerlambat:n MenitPulangCepat:n LokasiID StatusPenempatan Anomali Ditinjau:b Catatan:l Berkas:a',
   Pengajuan: 'id KaryawanID Jenis LokasiID TanggalMulai:d TanggalSelesai:d Durasi:n Alasan:l LampiranID Prioritas Status ApproverAtasan ApproverHRD Catatan:l Periode Dibuat Berkas:a',
-  Komponen_Gaji: 'id KaryawanID Jenis Nama Basis Nominal:n Periode Berulang:b',
+  Komponen_Gaji: 'id KaryawanID Jenis Nama Basis Nominal:n Periode Berulang:b BerlakuMulai:d BerlakuSampai:d',
+  Riwayat_Gaji: 'id KaryawanID BerlakuMulai:d GajiProyek:n GajiStandby:n Alasan NoSK Catatan:l KontrakID Dibuat Oleh',
   Kasbon: 'id KaryawanID Tanggal:d Keperluan Pokok:n JumlahCicilan:n CicilanPerBulan:n MulaiPeriode Status HentiPeriode Catatan:l Dibuat',
   Payroll_Periode: 'id Status TotalBiaya:n TotalUangMakan:n UangMakanProyek:n UangMakanStandby:n JumlahKaryawan:n Anomali:l Revisi:n DikunciOleh DikunciPada',
   Slip_Gaji: 'id PeriodeID KaryawanID Nama Jabatan Divisi Pembagi:n HariDibayar:n GajiProyek:n GajiStandby:n HariProyek:n HariStandby:n UangMakanProyek:n UangMakanStandby:n RincianLokasi:l GajiPokok:n Tunjangan:n JamLembur:n Lembur:n MenitTerlambat:n PotTerlambat:n HariAlfa:n PotAlfa:n Kasbon:n PotLain:n Pajak:n Iuran:n Total:n FileID Terkirim:b Revisi:n Berkas:a',
@@ -31,6 +32,8 @@ CC.SKEMA = {
   Surat_Keterangan_Kerja: 'id KaryawanID Nomor Tanggal:d Nama NIK Jabatan Keperluan:l FileID FileTTD Berkas:a Dibuat',
   Surat_Pemberhentian: 'id KaryawanID KontrakID Nomor Tanggal:d Nama Jabatan NomorPKWT MasaMulai:d MasaAkhir:d TanggalBerakhir:d Judul Perihal Isi:l Tembusan:l FileID FileTTD Berkas:a Dibuat',
   Penomoran: 'id Label Format Digit:n Reset Hitungan:l Diubah',
+  Dokumen_Karyawan: 'id KaryawanID Jenis Nama FileID Mime Ukuran:n Catatan:l Diunggah Oleh Berkas:a',
+  BPJS: 'id KaryawanID NoBPJSKes NoBPJSTK KartuKesID KartuTKID Catatan:l Diubah',
   Catatan: 'id KaryawanID Judul Isi:l Warna Penulis Tanggal',
   Target: 'id Nama Kategori PemilikJenis PemilikID NilaiTarget:n NilaiRealisasi:n Satuan Periode Status',
   Jadwal: 'id Judul Jenis Tanggal:d JamMulai JamSelesai LokasiID KaryawanID Catatan:l',
@@ -55,10 +58,14 @@ CC.TUNJANGAN = [
 CC.JENIS_KOMPONEN = ['Tunjangan', 'Potongan'];   // kasbon & cicilan dikelola di tabel Kasbon (v1.2)
 /* v1.3: gaji per hari = gaji bulanan ÷ jumlah hari kalender bulan itu (28/29/30/31) */
 CC.pembagi = function (ym) { return CC.keTanggal(CC.akhirBulan(ym)).getDate(); };
-/* Gaji bulanan per status (cadangan: GajiPokok lama) */
-CC.gajiStatus = function (k, status) {
-  var v = CC.angka(status === 'Proyek' ? k.GajiProyek : k.GajiStandby);
-  return v || CC.angka(k.GajiPokok);
+/* v1.4: tunjangan yang dicantumkan di kontrak & form karyawan (urutan tampil) */
+CC.TUNJANGAN_KONTRAK = ['Tunjangan Kehadiran', 'Tunjangan Transport', 'Tunjangan Jabatan', 'Tunjangan Akselerasi', 'Tunjangan Komunikasi', 'Tunjangan Lembur'];
+/* Gaji bulanan per status pada tanggal tertentu (v1.4: dari Riwayat_Gaji; cadangan: kolom Karyawan / GajiPokok lama) */
+CC.gajiStatus = function (k, status, tgl) {
+  k = k || {};
+  var r = k.id && CC.riwayatGajiPada ? CC.riwayatGajiPada(k.id, tgl || CC.tgl()) : null, src = r || k;
+  var p = CC.angka(src.GajiProyek), s = CC.angka(src.GajiStandby), v = status === 'Proyek' ? p : s;
+  return v || (r ? (p || s) : CC.angka(k.GajiPokok));
 };
 
 CC.kolom = function (tabel) {
@@ -79,6 +86,7 @@ CC.SET_DEFAULT = {
   TTD_DIGITAL: 'ya',                   // ya = cap & tanda tangan gambar dicetak di PDF
   JAM_KERJA_MINGGU: 40, HARI_KERJA_BULAN: 30, MASA_PEMBERITAHUAN: 30, KOMPENSASI_RESIGN: '1 (satu) bulan gaji',
   PENYELESAIAN_DI: 'Dinas Tenaga Kerja dan Transmigrasi', TEMBUSAN_DEFAULT: 'Arsip HRD',
+  KONTRAK_CADANGAN_MM: 6,              // v1.4.1: ruang kosong cadangan di bawah isi tiap halaman kontrak (mm)
   LOGO_ID: '', CAP_ID: '', TTD_DIREKTUR_ID: '', TTD_HRD_ID: '',
   ZONA_LABEL: 'WIB',
   HARI_KERJA: '1,2,3,4,5,6',          // 0=Minggu … 6=Sabtu
@@ -205,7 +213,7 @@ CC.bolehLihat = function (u, kid) { var c = CC.cakupan(u); return !c || !!c[kid]
 CC.pastikanLihat = function (u, kid) { if (!CC.bolehLihat(u, kid)) throw CC.galat('FORBIDDEN', 'Data karyawan ini di luar cakupan Anda.'); };
 
 /* ---------- Audit (data sensitif diredaksi) ---------- */
-CC.POLA_RAHASIA = /(token|password|sandi|secret|rahasia|api[_-]?key|hash|salt|pin|rekening)/i;
+CC.POLA_RAHASIA = /(token|password|sandi|secret|rahasia|api[_-]?key|hash|salt|pin|rekening|nobpjs|noktp)/i;
 CC.redaksi = function (o, d) {
   d = d || 0;
   if (o === null || typeof o !== 'object' || d > 3) return o;

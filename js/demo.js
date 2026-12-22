@@ -4,14 +4,14 @@
  * dengan database di memori + localStorage dan latensi buatan 80–140 ms.
  * ===================================================================== */
 var Demo = (function () {
-  var KUNCI = 'kh_demo_v13', S = null, cache = {}, nq = 0, simpan = null;
+  var KUNCI = 'kh_demo_v14', S = null, cache = {}, nq = 0, simpan = null;
   var AKUN = [
     { email: 'rina@contoh.co.id', nama: 'Rina Kusuma', label: 'Admin HRD / Payroll', peran: 'admin', kid: 'KRY-RINA' },
     { email: 'budi@contoh.co.id', nama: 'Budi Santoso', label: 'Atasan / Supervisor', peran: 'atasan', kid: 'KRY-BUDI' },
     { email: 'ahmad@contoh.co.id', nama: 'Ahmad Fauzi', label: 'Karyawan', peran: 'karyawan', kid: 'KRY-AHMAD' },
     { email: 'direktur@contoh.co.id', nama: 'Direktur Utama', label: 'Manajemen (view-only)', peran: 'manajemen', kid: '' }
   ];
-  var LOGIKA = ['inti', 'auth', 'karyawan', 'absensi', 'pengajuan', 'payroll', 'resign', 'dokumen', 'surat', 'fitur', 'notif', 'contoh'];
+  var LOGIKA = ['inti', 'auth', 'karyawan', 'absensi', 'pengajuan', 'payroll', 'resign', 'dokumen', 'surat', 'gaji', 'berkas', 'fitur', 'notif', 'contoh'];
   function muatSkrip(src) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { no(new Error('Gagal memuat ' + src)); }; document.head.appendChild(s); }); }
   function hashSederhana(s) { var h = 5381; s = String(s); for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
   function b64(s) { return btoa(unescape(encodeURIComponent(s))).replace(/=+$/, ''); }
@@ -66,6 +66,7 @@ var Demo = (function () {
     S = { t: {}, f: {}, rev: {}, n: 0, rahasia: String(Math.random()).slice(2), dibuat: new Date().toISOString().slice(0, 10) };
     env();
     var d = CC.dataContoh(); Object.keys(d).forEach(function (t) { DB.insert(t, d[t]); });
+    CC.migrasiV14();   // v1.4: riwayat gaji awal & snapshot kontrak contoh
     AKUN.forEach(function (a, i) { var salt = 'demo' + i; DB.insert('Pengguna', [{ id: 'USR-' + (a.kid ? a.kid.slice(4) : 'DIR'), Email: a.email, Nama: a.nama, Peran: a.peran, KaryawanID: a.kid, Salt: salt, Hash: CC.env.hashPass('demo1234', salt), Aktif: true }]); });
     /* payroll bulan lalu sudah dikunci, agar slip & laporan langsung terisi */
     var admin = { u: { id: 'USR-RINA', nama: 'Rina Kusuma', peran: 'admin', kid: 'KRY-RINA' } }, lalu = CC.periodeSebelum(CC.periode());

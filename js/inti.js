@@ -4,7 +4,7 @@
  * ===================================================================== */
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL || /TEMPEL|XXXX|^\s*$/.test(CFG.GAS_API_URL);
-var VERSI_APP = '1.3.0';
+var VERSI_APP = '1.4.1';
 
 /* ---------- utilitas ---------- */
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -42,6 +42,7 @@ function tag(s, kelas) { return '<span class="tag ' + (kelas || KELAS_STATUS[s] 
 var BACA = {};
 function aksiBaca(d) { d.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
 aksiBaca('auth.boot dash.data karyawan.list karyawan.detail kontrak.list lokasi.list absen.status monitor.hari absensi.list absensi.foto pengajuan.list pengajuan.lampiran kalender.bulan payroll.periode komponen.list kasbon.list slip.saya slip.detail resign.list catatan.list target.list analitik.data laporan.data audit.list pengguna.list pengaturan.get notif.antrean crm.list notif.inapp dok.unduh laporan.pdf sistem.ping');
+aksiBaca('gaji.data gaji.riwayat bpjs.list dokkar.list dokkar.unduh surat.pratinjau');   // v1.4
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
 ApiError.prototype = Object.create(Error.prototype);
 var Muat = { n: 0, el: null, mulai: function () { this.n++; this.el = this.el || document.getElementById('muat'); if (this.el) { this.el.style.opacity = 1; this.el.style.width = '70%'; } }, selesai: function () { var s = this; s.n = Math.max(0, s.n - 1); if (!s.n && s.el) { s.el.style.width = '100%'; setTimeout(function () { if (!s.n) { s.el.style.opacity = 0; s.el.style.width = 0; } }, 250); } } };
@@ -163,7 +164,7 @@ var Data = {
     var self = this, f = function () { daftar.forEach(function (x) { var k = self.kunci(x[0], x[1]); if (!self.c[k] && !self.inflight[k]) self._jaringan(x[0], x[1] || {}, k, true); }); };
     if (segera) f(); else if (window.requestIdleCallback) requestIdleCallback(f, { timeout: 2500 }); else setTimeout(f, 900);
   },
-  simpanSesi: debounce(function () { try { var o = {}; Object.keys(Data.c).filter(function (k) { return k.indexOf('dok.unduh') !== 0 && k.indexOf('absensi.foto') !== 0 && k.indexOf('pengajuan.lampiran') !== 0; }).sort(function (a, b) { return Data.c[b].t - Data.c[a].t; }).slice(0, 30).forEach(function (k) { o[k] = Data.c[k]; }); sessionStorage.setItem('swr_' + Sesi.uid, JSON.stringify(o)); } catch (e) { } }, 1200),
+  simpanSesi: debounce(function () { try { var o = {}; Object.keys(Data.c).filter(function (k) { return k.indexOf('dok.unduh') !== 0 && k.indexOf('dokkar.unduh') !== 0 && k.indexOf('absensi.foto') !== 0 && k.indexOf('pengajuan.lampiran') !== 0; }).sort(function (a, b) { return Data.c[b].t - Data.c[a].t; }).slice(0, 30).forEach(function (k) { o[k] = Data.c[k]; }); sessionStorage.setItem('swr_' + Sesi.uid, JSON.stringify(o)); } catch (e) { } }, 1200),
   pulihkanSesi: function () { try { var o = JSON.parse(sessionStorage.getItem('swr_' + Sesi.uid) || '{}'); Object.keys(o).forEach(function (k) { o[k].basi = true; Data.c[k] = o[k]; }); } catch (e) { } }
 };
 function Q(a, p, o) { return Data.ambil(a, p, o); }

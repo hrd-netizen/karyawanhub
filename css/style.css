@@ -297,3 +297,29 @@ a.card, a.ti, a.prog { color: var(--text); }
 /* v1.1: tabel rincian slip per hari */
 table.harian td, table.harian th { padding: 7px 9px !important; white-space: nowrap; font-size: 12.5px; }
 table.harian .tag { padding: 1px 8px; font-size: 11px; }
+
+/* ---------- v1.4: paket gaji, penyesuaian, dokumen, BPJS ---------- */
+.pkt { margin-top: 6px; }
+.pkt-h, .pkt-r { display: grid; grid-template-columns: minmax(150px, 1.4fr) minmax(130px, 1fr) minmax(120px, 1fr) 72px; gap: 8px; align-items: center; }
+.pkt-h { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 2px 4px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+.pkt-r { padding: 4px 2px; border-radius: 10px; }
+.pkt-r .nm { font-weight: 500; font-size: 14px; }
+.pkt-r .nm small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; }
+.pkt-r.ubah { background: var(--primary-soft); }
+.pkt-r .df { font-size: 12px; font-weight: 600; color: var(--primary); text-align: right; white-space: nowrap; }
+.pkt-r.g > span:nth-child(2) { visibility: hidden; }
+.pkt-ring { margin-top: 10px; background: var(--surface-2, #f3f3fb); border-radius: 12px; padding: 10px 14px; font-size: 13.5px; }
+.pkt-ring ul { margin: 6px 0 0; padding-left: 18px; }
+.info-b { display: flex; gap: 8px; align-items: flex-start; background: var(--primary-soft); color: var(--text); border-radius: 12px; padding: 10px 12px; line-height: 1.45; }
+.info-b .i { flex: none; margin-top: 2px; color: var(--primary); }
+.kv.dok .k small { display: block; }
+.kartu-b .row .cek { min-height: 0; }
+@media (max-width: 720px) {
+  .pkt-h { display: none; }
+  .pkt-r { grid-template-columns: 1fr 1fr; row-gap: 4px; padding: 8px 4px; border-bottom: 1px solid var(--border); border-radius: 0; }
+  .pkt-r .nm { grid-column: 1 / -1; }
+  .pkt-r.g > span:nth-child(2) { display: none; }
+  .pkt-r.g .inp { grid-column: 1 / 2; }
+  .pkt-r .df { text-align: left; }
+}
+.mc { grid-template-columns: minmax(0, 1fr); }   /* v1.4: kartu HP tidak melebar karena isi tanpa jeda baris */

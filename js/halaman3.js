@@ -160,6 +160,7 @@ var KOP_FS = [
   { judul: 'Isi kontrak' }, { k: 'JAM_KERJA_MINGGU', label: 'Jam kerja efektif per minggu', type: 'number' }, { k: 'HARI_KERJA_BULAN', label: 'Jumlah hari kerja per bulan', type: 'number' },
   { k: 'MASA_PEMBERITAHUAN', label: 'Pemberitahuan putus kerja (hari)', type: 'number' }, { k: 'KOMPENSASI_RESIGN', label: 'Kompensasi bila mengundurkan diri' },
   { k: 'PENYELESAIAN_DI', label: 'Tempat penyelesaian perselisihan' }, { k: 'TEMBUSAN_DEFAULT', label: 'Tembusan bawaan surat pemberhentian', type: 'textarea' },
+  { k: 'KONTRAK_CADANGAN_MM', label: 'Ruang cadangan di bawah isi tiap halaman kontrak (mm)', type: 'number', min: 0, max: 60, ph: '6', bantuan: 'Bawaan 6. Naikkan bila isi kontrak tumpah ke halaman berikutnya; turunkan agar halaman lebih penuh. Klik Buat ulang PDF sesudahnya.' },
   { k: 'TTD_DIGITAL', label: 'Cetak cap & tanda tangan gambar di PDF', type: 'select', kosong: false, opsi: [{ v: 'ya', l: 'Ya — PDF langsung bertanda tangan' }, { v: 'tidak', l: 'Tidak — ditandatangani basah lalu diunggah' }] }
 ];
 function htmlKop(v, g) {
