@@ -62,25 +62,27 @@ CC.akhiranPerpanjangan = function (kid, jenis, kecualiId) {
 };
 
 /* ---------- Gambar kop / cap / tanda tangan ---------- */
-CC.GAMBAR_SURAT = { LOGO_ID: 'Logo perusahaan', CAP_ID: 'Cap / stempel perusahaan', TTD_DIREKTUR_ID: 'Tanda tangan direktur', TTD_HRD_ID: 'Tanda tangan HRD' };
+/* v1.5: logo perusahaan tidak dipakai lagi; setiap surat dicetak di atas KERTAS KOP (gambar A4 yang dipecah otomatis menjadi
+ * bagian atas & bawah saat diunggah, karena bagian tengahnya kosong). */
+CC.GAMBAR_SURAT = { KOP_ATAS_ID: 'Kertas kop surat (bagian atas)', KOP_BAWAH_ID: 'Kertas kop surat (bagian bawah)', CAP_ID: 'Cap / stempel perusahaan', TTD_DIREKTUR_ID: 'Tanda tangan direktur', TTD_HRD_ID: 'Tanda tangan HRD' };
 CC.gambarSet = function (k) { var id = CC.set(k); if (!id || !CC.env.gambar) return ''; try { return CC.env.gambar(id) || ''; } catch (e) { return ''; } };
 CC.ttdDigital = function () { return String(CC.set('TTD_DIGITAL')).toLowerCase() !== 'tidak'; };
 
 /* ---------- Kerangka surat ---------- */
 CC.cssSurat = function () {
-  return '<style>@page{size:A4;margin:14mm 18mm 14mm 20mm}body{font-family:"Times New Roman",Times,serif;font-size:11.5pt;color:#111;margin:0;line-height:1.42}' +
+  return '<style>@page{size:A4;margin:0}body{font-family:"Times New Roman",Times,serif;font-size:11.5pt;color:#111;margin:0;line-height:1.42}' +
     'p{margin:7px 0;text-align:justify}table{border-collapse:collapse}td{vertical-align:top}' +
     '.kops{width:100%;border-bottom:0.6mm solid #2b2b2b;margin-bottom:4mm}.kops td{vertical-align:middle;padding:0 0 1.5mm}' +
-    '.kops .nm{font-family:Arial,Helvetica,sans-serif;font-size:19pt;line-height:1.2;font-weight:bold;letter-spacing:.3px;padding-left:3.7mm}.kops .al{font-family:Arial,Helvetica,sans-serif;font-size:8pt;line-height:1.25;color:#555;padding-left:3.7mm}' +
+    '.kops .nm{font-family:Arial,Helvetica,sans-serif;font-size:19pt;line-height:1.2;font-weight:bold;letter-spacing:.3px}.kops .al{font-family:Arial,Helvetica,sans-serif;font-size:8pt;line-height:1.25;color:#555}' +
     '.jdl{text-align:center;font-weight:bold;font-size:12.5pt;margin:4px 0 0}.u{text-decoration:underline}.nos{text-align:center;margin:0 0 16px}.b{font-weight:bold}' +
-    'table.f td{padding:2px 4px}table.f td.k{width:150px}table.f td.t{width:10px}table.f.lega td{padding:7px 4px}.ttd{width:100%;margin-top:18px}.ttd td{padding:0}.ttdimg{height:70px}.ttdimg img{height:66px}' +
+    'table.f td{padding:2px 4px}table.f td.k{width:150px}table.f td.t{width:10px}.ttd{width:100%;margin-top:18px}.ttd td{padding:0}.ttdimg{height:70px}.ttdimg img{height:66px}' +
     '.kecil{font-size:9.5pt}.ind{padding-left:28px}ol,ul{margin:4px 0 4px 0;padding-left:24px}li{margin:2px 0}</style>';
 };
 /* v1.4.1: gaya khusus kontrak. Semua jarak hanya margin/padding BAWAH (tanpa margin atas) dalam mm, sehingga tinggi blok
  * dapat dijumlahkan persis; ukuran huruf & spasi baris ditulis ulang pada sel tabel (mode quirks tidak mewariskannya). */
 CC.cssKontrak = function () {
   var T = CC.TATA_KONTRAK, f = 'font-size:' + T.pt + 'pt;line-height:' + T.lh;
-  return '<style>td.hk,td.kt,td.kk{padding:0}td.kt{vertical-align:top}td.kk{vertical-align:bottom}' +
+  return '<style>.lbr{width:210mm}td.la,td.lb{padding:0}td.lb{vertical-align:bottom}.la img,.lb img{display:block}td.kt{vertical-align:top}' +
     '.kt,.kt td{' + f + '}.kt p{margin:0 0 ' + T.p + 'mm;text-align:justify}.kt p.ind{padding-left:' + T.ind + 'mm}' +
     '.kt .jdl{font-size:' + T.jdlPt + 'pt;line-height:1.3;margin:0}.kt .nos{margin:0 0 ' + T.jdlBawah + 'mm}' +
     '.kt .psl{text-align:center;font-weight:bold;font-size:' + T.pt + 'pt;line-height:' + T.pslLh + ';margin:0;padding:' + T.pslAtas + 'mm 0 ' + T.pslBawah + 'mm}.kt .psl.awal{padding-top:0}' +
@@ -90,9 +92,9 @@ CC.cssKontrak = function () {
     '.kt table.upah{width:100%;margin:' + T.ol + 'mm 0 0}.kt table.upah td{padding:0}.kt table.upah td.no{width:' + T.upah[0] + 'mm}.kt table.upah td.k{width:' + T.upah[1] + 'mm}.kt table.upah td.t{width:' + T.upah[2] + 'mm}' +
     '.kt table.tgl{margin:' + T.tglAtas + 'mm 0 0}.kt table.tgl td{padding:0}.kt table.tgl td.k{width:22mm}.kt table.tgl td.t{width:4mm}' +
     '.kt .ttd{width:100%;margin-top:' + T.ttdAtas + 'mm}.kt .ttd td{padding:0;width:50%}.kt .ttdimg{height:' + T.ttdGbr + 'mm}.kt .ttdimg img{height:' + (T.ttdGbr - 1) + 'mm}' +
-    '.kt .mtr{width:16mm;height:11mm;border:0.3mm dashed #888;color:#888;font-size:7pt;text-align:center;vertical-align:middle;line-height:1.3}' +
-    '.kaki{width:100%;border-top:0.3mm solid #bbb}.kaki td{vertical-align:bottom;padding:1.2mm 0 0;line-height:1.2}.kaki .hl{font-size:8.5pt}.kaki .jd{font-size:6.5pt;font-style:italic}' +
-    '.kaki .pr{text-align:right;font-size:6.5pt;font-style:italic;padding-bottom:0.6mm}.kaki .kp{width:14mm;padding-left:1.6mm}.kaki .kp div{border:0.3mm solid #333;height:12mm;font-size:5.5pt;padding:0.5mm;line-height:1.1}</style>';
+    '.kaki{width:100%}.kaki td{vertical-align:bottom;padding:0;line-height:1.2}.kaki .hl{font-size:8.5pt}.kaki .jd{font-size:6.5pt;font-style:italic;color:#555}' +
+    '.kaki .pr{text-align:right;font-size:6.5pt;font-style:italic;padding:0 1.5mm 0.6mm 0}.kaki .kp{width:13mm;padding-left:1.5mm}.kaki .kp div{border:0.3mm solid #333;height:10mm;font-size:5pt;padding:0.5mm;line-height:1.1;color:#444}' +
+    '.kt table.kv td{padding:0}.kt.srt,.kt.srt td{line-height:' + T.lhS + '}</style>';
 };
 /* v1.4.1: ukuran asli gambar dibaca dari kepala berkas (PNG/JPEG/GIF/WebP) agar <img> diberi lebar & tinggi pasti.
  * Pengubah HTML→PDF Apps Script tidak melebarkan sel tabel mengikuti gambar, sehingga logo tanpa ukuran bisa hilang. */
@@ -129,17 +131,23 @@ CC.imgUkuran = function (src, tinggi, maksLebar) {
   var px = function (mm) { return Math.round(mm * 3.7795); };
   return { w: w, h: h, html: '<img src="' + src + '" width="' + px(w) + '" height="' + px(h) + '" style="width:' + w.toFixed(1) + 'mm;height:' + h.toFixed(1) + 'mm">' };
 };
-CC.kopSurat = function (gaya) {
-  var logo = CC.gambarSet('LOGO_ID'), nm = CC.esc(String(CC.set('NAMA_PERUSAHAAN')).replace(/^PT\.?\s*/i, '').toUpperCase()), al = CC.esc(CC.set('ALAMAT_PERUSAHAAN'));
-  if (gaya === 'kanan') {
-    var ik = logo ? CC.imgUkuran(logo, 15, 60) : null;
-    return '<table style="width:100%;margin-bottom:18px"><tr><td></td><td style="text-align:right' + (ik ? ';width:' + ik.w.toFixed(1) + 'mm' : '') + '">' + (ik ? ik.html : '<b style="font-family:Arial;font-size:16pt">' + nm + '</b>') + '</td></tr></table>';
-  }
-  var im = logo ? CC.imgUkuran(logo, 16, 50) : null;
-  return '<table class="kops"><tr>' + (im ? '<td style="width:' + (im.w + 4).toFixed(1) + 'mm;padding-right:4mm">' + im.html + '</td>' : '') +
-    '<td><div class="nm"' + (im ? '' : ' style="padding-left:0"') + '>' + nm + '</div>' + (al ? '<div class="al"' + (im ? '' : ' style="padding-left:0"') + '>' + al + '</div>' : '') + '</td></tr></table>';
+/* Kertas kop: <img> bagian atas & bawah selebar halaman (210 mm) dengan tinggi pasti dari ukuran asli gambar.
+ * Belum diunggah → kop teks sederhana (nama & alamat perusahaan, tanpa logo). */
+CC.imgPenuh = function (src) {
+  var u = CC.ukuranGambar(src), h = u && u.w && u.h ? 210 * u.h / u.w : 30, px = function (mm) { return Math.round(mm * 3.7795); };
+  return { h: h, html: '<img src="' + src + '" width="' + px(210) + '" height="' + px(h) + '" style="display:block;width:210mm;height:' + h.toFixed(2) + 'mm">' };
 };
-CC.dokSurat = function (isi, gaya) { return '<html><head><meta charset="utf-8">' + CC.cssSurat() + '</head><body>' + CC.kopSurat(gaya) + isi + '</body></html>'; };
+CC.kertasKop = function () {
+  var T = CC.TATA_KONTRAK, a = CC.gambarSet('KOP_ATAS_ID'), b = CC.gambarSet('KOP_BAWAH_ID'), atas, bawah;
+  if (a) atas = CC.imgPenuh(a);
+  else {
+    var nm = CC.esc(CC.set('NAMA_PERUSAHAAN')), al = String(CC.set('ALAMAT_PERUSAHAAN') || '');
+    atas = { h: 14 + CC.tinggiBaris(19, 1.2) + (al ? Math.ceil(al.length / 95) * CC.tinggiBaris(8, 1.25) : 0) + 2.1 + 4,
+      html: '<div style="padding:14mm ' + T.kanan + 'mm 0 ' + T.kiri + 'mm"><table class="kops"><tr><td><div class="nm">' + nm + '</div>' + (al ? '<div class="al">' + CC.esc(al) + '</div>' : '') + '</td></tr></table></div>' };
+  }
+  bawah = b ? CC.imgPenuh(b) : { h: 12, html: '<div style="height:12mm"></div>' };
+  return { atas: atas.html, tAtas: atas.h, bawah: bawah.html, tBawah: bawah.h, gambar: !!(a || b) };
+};
 CC.baris = function (rows, kelas) {
   return '<table class="f' + (kelas ? ' ' + kelas : '') + '">' + rows.map(function (r) { return '<tr><td class="k">' + r[0] + '</td><td class="t">:</td><td>' + r[1] + '</td></tr>'; }).join('') + '</table>';
 };
@@ -147,12 +155,13 @@ CC.baris = function (rows, kelas) {
 CC.blokTtd = function (o) {
   var img = '';
   if (o.gambar && CC.ttdDigital()) { var cap = CC.gambarSet('CAP_ID'), tt = CC.gambarSet(o.gambar); img = (cap ? '<img src="' + cap + '">' : '') + (tt ? '<img src="' + tt + '"' + (cap ? ' style="margin-left:-34px"' : '') + '>' : ''); }
-  return (o.atas ? '<div>' + o.atas + '</div>' : '') + (o.perusahaan ? '<div>' + CC.esc(CC.set('NAMA_PERUSAHAAN')) + '</div>' : '') +
-    '<div class="ttdimg">' + img + '</div><div class="u">' + CC.esc(o.nama || '') + '</div><div>' + CC.esc(o.jabatan || '') + '</div>';
+  return (o.atas ? '<div>' + o.atas + '</div>' : '') + (o.perusahaan ? '<div>' + CC.esc(CC.set('NAMA_PERUSAHAAN')) + '</div>' : '') + (o.kosong ? new Array(o.kosong + 1).join('<div>&nbsp;</div>') : '') +
+    '<div class="ttdimg">' + img + '</div><div class="u' + (o.tebal ? ' b' : '') + '">' + (CC.esc(o.nama || '') || '&nbsp;') + '</div><div>' + (CC.esc(o.jabatan || '') || '&nbsp;') + '</div>';
 };
 CC.hrd = function () { return { nama: CC.set('NAMA_PENANDATANGAN'), jabatan: CC.set('PENANDATANGAN') }; };
 CC.direktur = function () { return { nama: CC.set('NAMA_DIREKTUR'), jabatan: CC.set('JABATAN_DIREKTUR') }; };
 CC.rpSurat = function (n) { return 'Rp. ' + Math.round(CC.angka(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+CC.tebalMarkup = function (s) { return String(s).replace(/\*\*([^*]+?)\*\*/g, '<b>$1</b>'); };
 CC.paragraf = function (teks, v) {
   return String(teks || '').split(/\n\s*\n/).map(function (x) { x = x.trim(); if (!x) return ''; return '<p>' + CC.esc(x).replace(/\{(\w+)\}/g, function (m, k) { return v && v[k] != null ? v[k] : m; }).replace(/\n/g, '<br>') + '</p>'; }).join('');
 };
@@ -182,7 +191,8 @@ CC.barisUpahKontrak = function (snap) {
  * pasal berikutnya langsung menyambung bila masih ada ruang. Judul pasal selalu ikut ayat pertamanya, dan Pasal 13 tidak
  * dipisah dari tanda tangan. Setiap halaman tetap memuat kop (logo) dan kolom paraf. Satuan mm, halaman A4. */
 CC.TATA_KONTRAK = {
-  pt: 11.5, lh: 1.4, lebar: 172, halaman: 262, kaki: 16, aman: 6,   // aman = bawaan bila setelan KONTRAK_CADANGAN_MM kosong
+  pt: 11.5, lh: 1.4, kiri: 21, kanan: 21, lebar: 168, halaman: 296, celahAtas: 7, aman: 6, kakiParaf: 14, kakiNomor: 6.5,   // kaki = baris nomor halaman (+ kotak paraf PKWT) di atas kop bawah   // lebar = 210 − kiri − kanan (sejajar garis kop); aman = bawaan bila setelan KONTRAK_CADANGAN_MM kosong
+  pS: 3.2, lhS: 1.25,   // surat selain kontrak: jarak antarparagraf (mm) & spasi baris (mendekati spasi tunggal templat Word)
   p: 2.2, ay: 1.3, ind: 8, nAy: 8, ol: 0.8, olKiri: 6.5, idt: [7, 44, 4], upah: [6, 48, 4],
   pslLh: 1.25, pslAtas: 3.4, pslBawah: 1.4, jdlPt: 12.5, jdlBawah: 4.5, tglAtas: 2.5, ttdAtas: 4, ttdGbr: 18.5
 };
@@ -267,12 +277,6 @@ CC.susunHalaman = function (blok, kapasitas) {
   });
   return hal;
 };
-/* Tinggi kop surat (mm), sama dengan CC.kopSurat() gaya bawaan */
-CC.tinggiKop = function () {
-  var logo = CC.gambarSet('LOGO_ID'), al = String(CC.set('ALAMAT_PERUSAHAAN') || ''), im = logo ? CC.imgUkuran(logo, 16, 50) : null;
-  var teks = CC.tinggiBaris(19, 1.2) + (al ? Math.ceil(al.length / 80) * CC.tinggiBaris(8, 1.25) : 0);
-  return Math.max(im ? im.h : 0, teks) + 1.5 + 0.6 + 4;
-};
 CC.blokKontrak = function (kt, k) {
   k = k || {}; var E = CC.esc, T = CC.TATA_KONTRAK, LH = CC.tinggiBaris(T.pt, T.lh), W = T.lebar, wAy = W - T.nAy;
   var pkwtt = kt.Jenis === 'PKWTT', S = pkwtt ? 'PKWTT' : 'PKWT', JUDUL = pkwtt ? 'PERJANJIAN KERJA WAKTU TIDAK TERTENTU' : 'PERJANJIAN KERJA WAKTU TERTENTU';
@@ -354,75 +358,160 @@ CC.blokKontrak = function (kt, k) {
   var kiri = 1 + (nmPt ? bk(nmPt) : 0) + bk(E(dir.nama || '')) + bk(E(dir.jabatan || '')), kanan = 2 + bk(E(k.Nama || '')) + 1;
   tb('<table class="f tgl"><tr><td class="k">Dibuat di</td><td class="t">:</td><td>' + E(CC.set('KOTA_PERUSAHAAN')) + '</td></tr><tr><td class="k">Tanggal</td><td class="t">:</td><td>' + CC.tglPanjang(tglSurat) + '</td></tr></table>' +
     '<table class="ttd"><tr><td>' + CC.blokTtd({ atas: '<b>PIHAK PERTAMA</b>', perusahaan: true, gambar: 'TTD_DIREKTUR_ID', nama: dir.nama, jabatan: dir.jabatan }) + '</td>' +
-    '<td><div><b>PIHAK KEDUA</b></div><div>&nbsp;</div><div class="ttdimg"><div style="padding-top:1.5mm"><table><tr><td class="mtr">Meterai<br>Rp10.000</td></tr></table></div></div><div class="u">' + E(k.Nama) + '</div><div>Karyawan</div></td></tr></table>',
+    '<td><div><b>PIHAK KEDUA</b></div><div>&nbsp;</div><div class="ttdimg"></div><div class="u">' + (E(k.Nama) || '&nbsp;') + '</div><div>Karyawan</div></td></tr></table>',
     T.tglAtas + 2 * LH + T.ttdAtas + Math.max(kiri, kanan) * LH + T.ttdGbr, false);
   return { blok: bl, judul: JUDUL };
 };
-CC.htmlKontrak = function (kt, k) {
-  var T = CC.TATA_KONTRAK, E = CC.esc, r = CC.blokKontrak(kt, k), kop = CC.kopSurat(), JUDUL = r.judul;
+CC.htmlKontrak = function (kt, k) { var r = CC.blokKontrak(kt, k); return CC.halamanSurat(r.blok, '', { paraf: true, judul: r.judul + ' \u00b7 ' + CC.esc(kt.Nomor || '') }); };
+
+/* ---------- v1.5: halaman kertas kop untuk SEMUA surat ----------
+ * Setiap halaman = tabel 210 × 296 mm: baris atas gambar kop bagian atas, baris tengah isi (sejajar garis kop, kiri/kanan
+ * 21 mm), baris kecil nomor halaman (+ kotak paraf untuk PKWT), lalu gambar kop bagian bawah. @page tanpa margin, jadi
+ * browser tidak menambah tanggal/alamat. Isi disusun mengalir dengan CC.susunHalaman; surat yang panjang otomatis
+ * berlanjut ke halaman berkertas kop berikutnya. */
+CC.halamanSurat = function (blok, kelas, o) {
+  o = o || {}; var T = CC.TATA_KONTRAK, kk = CC.kertasKop();
   var c = String(CC.set('KONTRAK_CADANGAN_MM')).trim(), aman = c === '' || isNaN(+c) ? T.aman : Math.max(0, Math.min(60, +c));
-  var hal = CC.susunHalaman(r.blok, T.halaman - CC.tinggiKop() - T.kaki - aman), n = hal.length;
-  var kotak = function (l) { return '<td class="kp"><div>' + l + '</div></td>'; };
-  var halaman = hal.map(function (isi, i) {
+  var dasar = T.halaman - kk.tAtas - kk.tBawah - T.celahAtas - aman;
+  /* PKWT: nomor halaman + kotak paraf di setiap halaman. Surat lain: nomor halaman hanya bila lebih dari 1 halaman. */
+  var hal = CC.susunHalaman(blok, dasar - (o.paraf ? T.kakiParaf : 0)), kaki = o.paraf ? 'paraf' : '';
+  if (!o.paraf && hal.length > 1) { hal = CC.susunHalaman(blok, dasar - T.kakiNomor); kaki = 'nomor'; }
+  var n = hal.length, kotak = function (l) { return '<td class="kp"><div>' + l + '</div></td>'; };
+  var baris = function (i) {
+    if (!kaki) return '';
+    return '<tr><td class="kk" style="height:1%;padding:0 ' + T.kanan + 'mm 2mm ' + T.kiri + 'mm"><table class="kaki"><tr><td class="hl">Halaman <b>' + (i + 1) + '</b> dari ' + n + (o.judul ? '<div class="jd">' + o.judul + '</div>' : '') + '</td>' +
+      (kaki === 'paraf' ? '<td class="pr">Paraf</td>' + kotak('PIHAK<br>PERTAMA') + kotak('PIHAK<br>KEDUA') : '') + '</tr></table></td></tr>';
+  };
+  return '<html><head><meta charset="utf-8">' + CC.cssSurat() + CC.cssKontrak() + '</head><body>' + hal.map(function (isi, i) {
     var h = isi.map(function (b, j) { return j ? b.h : b.h.replace(/^<div class="psl">/, '<div class="psl awal">'); }).join('');
-    return '<table style="width:100%;height:' + T.halaman + 'mm' + (i < n - 1 ? ';page-break-after:always' : '') + '"><tr><td class="hk" style="height:1%">' + kop + '</td></tr><tr><td class="kt">' + h + '</td></tr>' +
-      '<tr><td class="kk" style="height:1%"><table class="kaki"><tr><td class="hl">Halaman <b>' + (i + 1) + '</b> dari ' + n + '<div class="jd">' + JUDUL + ' · ' + E(kt.Nomor) + '</div></td>' +
-      '<td class="pr">Paraf</td>' + kotak('PIHAK<br>PERTAMA') + kotak('PIHAK<br>KEDUA') + '</tr></table></td></tr></table>';
-  }).join('');
-  return '<html><head><meta charset="utf-8">' + CC.cssSurat() + CC.cssKontrak() + '</head><body>' + halaman + '</body></html>';
+    return '<table class="lbr" style="height:' + T.halaman + 'mm' + (i < n - 1 ? ';page-break-after:always' : '') + '"><tr><td class="la" style="height:1%">' + kk.atas + '</td></tr>' +
+      '<tr><td class="kt' + (kelas ? ' ' + kelas : '') + '" style="padding:' + T.celahAtas + 'mm ' + T.kanan + 'mm 0 ' + T.kiri + 'mm">' + h + '</td></tr>' + baris(i) + '<tr><td class="lb" style="height:1%">' + kk.bawah + '</td></tr></table>';
+  }).join('') + '</body></html>';
 };
+/* Penyusun blok surat: setiap fungsi menambah satu blok {h, t} dengan tinggi (mm) dari jumlah baris sebenarnya.
+ * Jarak antarblok hanya margin bawah, sehingga tinggi dapat dijumlahkan persis (sama seperti kontrak). */
+CC.penyusun = function () {
+  var T = CC.TATA_KONTRAK, LH = CC.tinggiBaris(T.pt, T.lhS), W = T.lebar, bl = [], S = { blok: bl };
+  S.tb = function (h, t, ikat, t0) { bl.push({ h: h, t: t, t0: t0, ikat: !!ikat }); return S; };
+  S.ikat = function () { if (bl.length) bl[bl.length - 1].ikat = true; return S; };
+  S.para = function (x, o) {
+    o = o || {}; var mb = o.mb != null ? o.mb : T.pS, ind = o.ind || 0;
+    var st = 'margin:0 0 ' + mb + 'mm' + (ind ? ';padding-left:' + ind + 'mm' : '') + (o.kiri ? ';text-align:left' : '');
+    return S.tb('<p style="' + st + '">' + x + '</p>', CC.jumlahBaris(x, W - ind, T.pt) * LH + mb, o.ikat);
+  };
+  S.teks = function (teks, v, o) {
+    String(teks || '').replace(/\r\n?/g, '\n').split(/\n\s*\n/).forEach(function (x) {
+      x = x.trim(); if (!x) return;
+      S.para(CC.tebalMarkup(CC.esc(x).replace(/\{(\w+)\}/g, function (m, k) { return v && v[k] != null ? v[k] : m; })).replace(/\n/g, '<br>'), o);
+    });
+    return S;
+  };
+  S.ruang = function (mm) { return S.tb('<div style="height:' + mm + 'mm;font-size:1pt;line-height:1pt">&nbsp;</div>', mm, true); };
+  S.judul = function (judul, nomor, o) {
+    o = o || {}; var mb = o.mb != null ? o.mb : T.jdlBawah;
+    var t = CC.jumlahBaris(judul, W, T.jdlPt, true) * CC.tinggiBaris(T.jdlPt, 1.3) + (nomor ? CC.jumlahBaris(nomor, W, T.pt) * LH : 0) + mb;
+    return S.tb('<div class="jdl"' + (nomor ? '' : ' style="margin-bottom:' + mb + 'mm"') + '>' + judul + '</div>' + (nomor ? '<div class="nos" style="margin-bottom:' + mb + 'mm">' + nomor + '</div>' : ''), t, true);
+  };
+  /* baris "label : nilai"; baris berisi kosong tidak dicetak. o: {k: lebar label mm, peluru, gap, mb, ind} */
+  S.kv = function (rows, o) {
+    o = o || {}; rows = rows.filter(function (r) { return r[1] !== '' && r[1] != null; });
+    var k = o.k || 40, tw = 4, pw = o.peluru ? 6 : 0, ind = o.ind || 0, gap = o.gap || 0, mb = o.mb != null ? o.mb : T.pS, wv = W - ind - pw - k - tw;
+    var t = rows.reduce(function (a, r) { return a + Math.max(CC.jumlahBaris(r[0], k, T.pt), CC.jumlahBaris(r[1], wv, T.pt)) * LH + gap; }, mb);
+    var td = function (w, x) { return '<td style="' + (w ? 'width:' + w + 'mm;' : '') + 'padding:0 0 ' + gap + 'mm 0">' + x + '</td>'; };
+    return S.tb('<table class="kv" style="width:' + (W - ind) + 'mm;margin:0 0 ' + mb + 'mm ' + ind + 'mm">' + rows.map(function (r) {
+      return '<tr>' + (pw ? td(pw, '&bull;') : '') + td(k, r[0]) + td(tw, ':') + td(0, r[1]) + '</tr>'; }).join('') + '</table>', t, o.ikat);
+  };
+  /* kolom tanda tangan berdampingan; c = opsi CC.blokTtd. o: {lebar: [%...], mb} */
+  S.ttd = function (kolom, o) {
+    o = o || {}; var lb = o.lebar || kolom.map(function () { return 100 / kolom.length; }), maks = 0, mb = o.mb || 0;
+    var tds = kolom.map(function (c, i) {
+      var w = W * lb[i] / 100, bk = function (x) { return CC.jumlahBaris(x, w, T.pt); };
+      var n = (c.atas ? bk(c.atas) : 0) + (c.perusahaan ? bk(CC.esc(CC.set('NAMA_PERUSAHAAN'))) : 0) + (c.kosong || 0) + bk(CC.esc(c.nama || 'x')) + bk(CC.esc(c.jabatan || 'x'));
+      maks = Math.max(maks, n * LH + T.ttdGbr);
+      return '<td style="width:' + lb[i] + '%">' + CC.blokTtd(c) + '</td>';
+    });
+    return S.tb('<table class="ttd" style="margin:0 0 ' + mb + 'mm"><tr>' + tds.join('') + '</tr></table>', maks + mb, o.ikat);
+  };
+  S.daftar = function (judul, item, o) {
+    o = o || {}; var mb = o.mb || 0;
+    var t = (CC.jumlahBaris(judul, W, T.pt) + item.reduce(function (a, x) { return a + CC.jumlahBaris(x, W - T.olKiri, T.pt); }, 0)) * LH + T.ol + mb;
+    return S.tb('<div style="margin:0 0 ' + mb + 'mm">' + judul + '<ol>' + item.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol></div>', t, o.ikat);
+  };
+  return S;
+};
+CC.sapaan = function (jk) { jk = String(jk || '').toLowerCase(); return /^(laki|pria|l$)/.test(jk) ? 'Bapak' : /^(perempuan|wanita|p$)/.test(jk) ? 'Ibu' : 'Bapak/Ibu'; };
 
 /* ---------- Surat Pengalaman Kerja ---------- */
 CC.htmlSurat = function (sp, k) {
-  k = k || {}; var E = CC.esc, h = CC.hrd();
+  k = k || {}; var E = CC.esc, h = CC.hrd(), S = CC.penyusun();
   var mulai = sp.MasaMulai || k.TanggalMasuk, akhir = sp.MasaAkhir || k.TanggalKeluar;
   var masa = mulai ? CC.tglPanjang(mulai) + ' - ' + (akhir ? CC.tglPanjang(akhir) : 'sekarang') : E(sp.PeriodeKerja || '-');
-  return CC.dokSurat('<div class="jdl u">Surat Pengalaman Kerja</div><div class="nos b">No. ' + E(sp.Nomor) + '</div><p>Dengan ini menerangkan bahwa:</p>' +
-    CC.baris([['Nama', E(sp.Nama || k.Nama)], ['Departement', E(sp.Departemen || k.Divisi || '-')], ['Jabatan', E(sp.Jabatan || k.Jabatan || '-')], ['Masa Kerja', masa], ['Alasan Berhenti', E(sp.AlasanBerhenti || '-')]], 'lega') +
-    '<p style="margin-top:18px">Kami mengucapkan terima kasih atas kontribusi yang telah diberikan selama masa kerjanya di ' + E(CC.set('NAMA_PERUSAHAAN')) + '. Dan kami berharap semoga prestasi dan keberhasilan senantiasa menyertai Saudara dimasa mendatang.</p>' +
-    '<div style="margin-top:22px">' + E(CC.set('KOTA_PERUSAHAAN')) + ', ' + CC.tglPanjang(sp.TanggalTerbit || CC.tgl()) + '</div>' +
-    '<div style="margin-top:6px">' + CC.blokTtd({ atas: 'Hormat kami,', gambar: 'TTD_HRD_ID', nama: h.nama, jabatan: h.jabatan }) + '</div>');
+  S.judul('<span class="u">Surat Pengalaman Kerja</span>', '<b>No. ' + E(sp.Nomor) + '</b>');
+  S.para('Dengan ini menerangkan bahwa:', { mb: 2 });
+  S.kv([['Nama', E(sp.Nama || k.Nama)], ['Departement', E(sp.Departemen || k.Divisi || '-')], ['Jabatan', E(sp.Jabatan || k.Jabatan || '-')], ['Masa Kerja', masa], ['Alasan Berhenti', E(sp.AlasanBerhenti || '-')]], { k: 40, gap: 1.8, mb: 4, ind: 1 });
+  S.para('Kami mengucapkan terima kasih atas kontribusi yang telah diberikan selama masa kerjanya di ' + E(CC.set('NAMA_PERUSAHAAN')) + '. Dan kami berharap semoga prestasi dan keberhasilan senantiasa menyertai Saudara dimasa mendatang.', { mb: 7, ikat: true });
+  S.para(E(CC.set('KOTA_PERUSAHAAN')) + ', ' + CC.tglPanjang(sp.TanggalTerbit || CC.tgl()), { mb: 1.5, kiri: true, ikat: true });
+  S.ttd([{ atas: 'Hormat kami,', gambar: 'TTD_HRD_ID', nama: h.nama, jabatan: h.jabatan }]);
+  return CC.halamanSurat(S.blok, 'srt');
 };
 
-/* ---------- Offering Letter ---------- */
+/* ---------- Offering Letter ----------
+ * v1.5: rincian dipilih dari daftar komponen gaji (gaji pokok proyek, gaji standby, 6 tunjangan) + "Lainnya" (nama bebas). */
+CC.KOMPONEN_OFFERING = ['Gaji Pokok Proyek', 'Gaji Standby'].concat(CC.TUNJANGAN_KONTRAK || []);
+CC.SATUAN_OFFERING = ['/Bulan', '/Hari Hadir', '/Hari Proyek', '/Hari Standby', 'Sekali'];
 CC.rincianOffering = function (o) { var r = []; try { r = JSON.parse(o.Rincian || '[]'); } catch (e) { r = []; } return Array.isArray(r) ? r : []; };
 CC.htmlOffering = function (o) {
-  var E = CC.esc, d = CC.direktur(), pt = E(CC.set('NAMA_PERUSAHAAN'));
+  var E = CC.esc, d = CC.direktur(), pt = E(CC.set('NAMA_PERUSAHAAN')), S = CC.penyusun();
   var rinci = [['Nama', E(o.Nama)], ['Posisi', E(o.Posisi)]].concat(CC.rincianOffering(o).filter(function (x) { return x && x.label; }).map(function (x) { return [E(x.label), (CC.angka(x.nominal) ? CC.rpSurat(x.nominal) + ' ' : '') + E(x.satuan || '')]; }));
-  return CC.dokSurat('<div class="jdl u" style="margin-bottom:22px">OFFERING LETTER</div>' + CC.baris([['Tanggal', CC.tglPanjang(o.Tanggal)], ['Nomor', E(o.Nomor)], ['Perihal', 'Offering Letter']]).replace(/class="k"/g, 'class="k" style="width:70px"') +
-    '<p style="margin-top:18px">Kepada Yth.<br>' + E(o.Nama) + '<br>di Tempat</p>' +
-    '<p style="margin-top:18px">Dengan ini kami sampaikan bahwa ' + pt + ' menawarkan Anda posisi sebagai ' + E(o.Posisi) + ' dengan rincian sebagai berikut:</p>' + CC.baris(rinci).replace(/class="k"/g, 'class="k" style="width:90px"') +
-    (o.Catatan ? CC.paragraf(o.Catatan) : '') +
-    '<p style="margin-top:14px">Surat konfirmasi Penawaran Kerja efektif setelah Anda menandatangani Offering Letter ini dan selanjutnya kami akan memberikan Perjanjian Kerja Waktu Tertentu (PKWT) yang akan Anda tandatangani.</p>' +
-    '<table class="ttd" style="margin-top:40px"><tr><td style="width:60%">' + CC.blokTtd({ perusahaan: true, gambar: 'TTD_DIREKTUR_ID', nama: d.nama, jabatan: d.jabatan }) + '</td><td style="vertical-align:bottom;padding-bottom:18px"><div style="height:70px"></div><div class="u">' + E(o.Nama) + '</div><div>&nbsp;</div></td></tr></table>', 'kanan');
+  S.judul('<span class="u">OFFERING LETTER</span>', '', { mb: 5 });
+  S.kv([['Tanggal', CC.tglPanjang(o.Tanggal)], ['Nomor', E(o.Nomor)], ['Perihal', 'Offering Letter']], { k: 20, mb: 5 });
+  S.para('Kepada Yth.<br>' + E(o.Nama) + '<br>di Tempat', { mb: 5, kiri: true });
+  S.para('Dengan ini kami sampaikan bahwa ' + pt + ' menawarkan Anda posisi sebagai ' + E(o.Posisi) + ' dengan rincian sebagai berikut:', { mb: 2, ikat: true });
+  S.kv(rinci, { k: 52, gap: 0.6, mb: 4, ind: 1 });
+  if (o.Catatan) S.teks(o.Catatan);
+  S.para('Surat konfirmasi Penawaran Kerja efektif setelah Anda menandatangani Offering Letter ini dan selanjutnya kami akan memberikan Perjanjian Kerja Waktu Tertentu (PKWT) yang akan Anda tandatangani.', { mb: 9, ikat: true });
+  S.ttd([{ perusahaan: true, gambar: 'TTD_DIREKTUR_ID', nama: d.nama, jabatan: d.jabatan }, { atas: '&nbsp;', nama: o.Nama, jabatan: '' }], { lebar: [60, 40] });
+  return CC.halamanSurat(S.blok, 'srt');
 };
 
 /* ---------- Surat Keterangan Kerja ---------- */
 CC.htmlSKK = function (s, k) {
-  k = k || {}; var E = CC.esc, h = CC.hrd(), pt = E(CC.set('NAMA_PERUSAHAAN'));
+  k = k || {}; var E = CC.esc, h = CC.hrd(), pt = E(CC.set('NAMA_PERUSAHAAN')), S = CC.penyusun();
   var keluar = k.TanggalKeluar && k.TanggalKeluar <= (s.Tanggal || CC.tgl());
-  return CC.dokSurat('<div class="jdl u">Surat Keterangan Kerja</div><div class="nos">Nomor : ' + E(s.Nomor) + '</div><p>Yang bertanda tangan di bawah ini:</p>' +
-    CC.baris([['Nama', E(h.nama)], ['Jabatan', E(h.jabatan)], ['Perusahaan', pt], ['Alamat', E(CC.set('ALAMAT_PERUSAHAAN'))]]) +
-    '<p style="margin-top:12px">Dengan ini menerangkan bahwa:</p>' + CC.baris([['Nama', E(s.Nama || k.Nama)], ['NIK', E(s.NIK || k.NIK)], ['Jabatan', E(s.Jabatan || k.Jabatan)]]) +
-    '<p style="margin-top:12px">Adalah benar merupakan karyawan ' + pt + ' yang telah bekerja sejak ' + CC.tglPanjang(k.TanggalMasuk) + (keluar ? ' sampai dengan ' + CC.tglPanjang(k.TanggalKeluar) : ' hingga saat ini') + '.' +
-    (s.Keperluan ? ' Surat keterangan ini dibuat untuk keperluan ' + E(s.Keperluan).replace(/\.$/, '') + '.' : '') + ' Semua hal yang berkaitan dengan pembayaran dan administrasi lainnya menjadi tanggung jawab penuh karyawan yang disebut diatas.</p>' +
-    '<p>Demikian surat keterangan ini dibuat agar dapat dipergunakan sebagaimana mestinya.</p>' +
-    '<div style="margin-top:20px">' + E(CC.set('KOTA_PERUSAHAAN')) + ', ' + CC.tglPanjang(s.Tanggal) + '</div><div style="margin-top:6px">' + CC.blokTtd({ atas: 'Hormat kami,', perusahaan: true, gambar: 'TTD_HRD_ID', nama: h.nama, jabatan: h.jabatan }) + '</div>');
+  S.judul('<span class="u">Surat Keterangan Kerja</span>', 'Nomor : ' + E(s.Nomor));
+  S.para('Yang bertanda tangan di bawah ini:', { mb: 2 });
+  S.kv([['Nama', E(h.nama)], ['Jabatan', E(h.jabatan)], ['Perusahaan', pt], ['Alamat', E(CC.set('ALAMAT_PERUSAHAAN'))]], { k: 40, gap: 0.6, mb: 4, ind: 1 });
+  S.para('Dengan ini menerangkan bahwa:', { mb: 2 });
+  S.kv([['Nama', E(s.Nama || k.Nama)], ['NIK', E(s.NIK || k.NIK)], ['Jabatan', E(s.Jabatan || k.Jabatan)]], { k: 40, gap: 0.6, mb: 4, ind: 1 });
+  S.para('Adalah benar merupakan karyawan ' + pt + ' yang telah bekerja sejak ' + CC.tglPanjang(k.TanggalMasuk) + (keluar ? ' sampai dengan ' + CC.tglPanjang(k.TanggalKeluar) : ' hingga saat ini') + '.' +
+    (s.Keperluan ? ' Surat keterangan ini dibuat untuk keperluan ' + E(s.Keperluan).replace(/\.$/, '') + '.' : '') + ' Semua hal yang berkaitan dengan pembayaran dan administrasi lainnya menjadi tanggung jawab penuh karyawan yang disebut diatas.');
+  S.para('Demikian surat keterangan ini dibuat agar dapat dipergunakan sebagaimana mestinya.', { mb: 7, ikat: true });
+  S.para(E(CC.set('KOTA_PERUSAHAAN')) + ', ' + CC.tglPanjang(s.Tanggal), { mb: 1.5, kiri: true, ikat: true });
+  S.ttd([{ atas: 'Hormat kami,', perusahaan: true, gambar: 'TTD_HRD_ID', nama: h.nama, jabatan: h.jabatan }]);
+  return CC.halamanSurat(S.blok, 'srt');
 };
 
-/* ---------- Surat Pemberhentian Kerja (pemberitahuan berakhirnya PKWT) ---------- */
-CC.ISI_PHK = 'akan berakhir pada tanggal {tanggal} dan tidak akan diperpanjang.\n\nKeputusan ini diambil berdasarkan evaluasi kebutuhan perusahaan serta berakhirnya masa kontrak kerja sesuai ketentuan yang tercantum dalam perjanjian kerja. Dengan demikian, terhitung sejak tanggal tersebut, hubungan kerja antara Saudara dengan perusahaan dinyatakan berakhir secara sah dan tanpa perpanjangan kontrak.\n\nKami mengucapkan terima kasih atas kerja sama, dedikasi, dan kontribusi Saudara selama bekerja di perusahaan. Semoga Saudara sukses dalam karier dan perjalanan profesional selanjutnya.';
+/* ---------- Surat Pemberhentian Kerja (pemberitahuan berakhirnya PKWT) ----------
+ * v1.5: isi mengikuti templat perusahaan (Surat_Pemberitahuan_Berakhirnya_PKWT.docx). **teks** = tebal.
+ * Surat lama yang isinya masih teks bawaan v1.3–v1.4 otomatis memakai teks baru saat PDF dibuat ulang. */
+CC.ISI_PHK = 'akan **berakhir pada tanggal {tanggal}** dan **tidak diperpanjang**.\n\nKeputusan ini diambil berdasarkan hasil evaluasi kebutuhan operasional perusahaan serta telah berakhirnya masa kontrak kerja sebagaimana ketentuan yang tercantum dalam perjanjian kerja. Dengan demikian, terhitung sejak tanggal tersebut, hubungan kerja antara Saudara dengan perusahaan dinyatakan **berakhir secara sah dan tanpa perpanjangan kontrak**.\n\nKami mengucapkan terima kasih atas kerja sama, dedikasi, dan kontribusi Saudara selama bekerja di perusahaan. Semoga Saudara sukses dalam karier dan perjalanan profesional selanjutnya. Atas perhatian dan pengertian Saudara, kami ucapkan terima kasih.';
+CC.ISI_PHK_LAMA = ['akan berakhir pada tanggal {tanggal} dan tidak akan diperpanjang.\n\nKeputusan ini diambil berdasarkan evaluasi kebutuhan perusahaan serta berakhirnya masa kontrak kerja sesuai ketentuan yang tercantum dalam perjanjian kerja. Dengan demikian, terhitung sejak tanggal tersebut, hubungan kerja antara Saudara dengan perusahaan dinyatakan berakhir secara sah dan tanpa perpanjangan kontrak.\n\nKami mengucapkan terima kasih atas kerja sama, dedikasi, dan kontribusi Saudara selama bekerja di perusahaan. Semoga Saudara sukses dalam karier dan perjalanan profesional selanjutnya.'];
+CC.isiPHK = function (s) { var x = String(s.Isi || '').replace(/\r\n?/g, '\n').trim(); return !x || CC.ISI_PHK_LAMA.indexOf(x) > -1 ? CC.ISI_PHK : x; };
 CC.htmlPHK = function (s) {
-  var E = CC.esc, h = CC.hrd(), pt = E(CC.set('NAMA_PERUSAHAAN'));
+  var E = CC.esc, h = CC.hrd(), pt = E(CC.set('NAMA_PERUSAHAAN')), S = CC.penyusun(), k = s.KaryawanID ? CC.env.db.get('Karyawan', s.KaryawanID) : null;
   var tembusan = String(s.Tembusan || '').split(/\n|,/).map(function (x) { return x.trim(); }).filter(function (x) { return x; });
-  var li = function (k, v) { return '<li><table class="f"><tr><td class="k" style="width:110px;padding:0">' + k + '</td><td class="t" style="padding:0">:</td><td style="padding:0 0 0 4px">' + v + '</td></tr></table></li>'; };
-  return CC.dokSurat('<div class="jdl">' + E(s.Judul || 'Surat Pemberitahuan Berakhirnya PKWT') + '</div><div class="nos">Nomor: ' + E(s.Nomor) + '</div>' +
-    '<p>Kepada Yth,<br><b>' + E(s.Nama) + '</b><br>Di Tempat</p><p><b>Perihal:</b> ' + E(s.Perihal || '') + '</p><p>Dengan hormat,</p>' +
-    '<p>Bersama surat ini, manajemen ' + pt + ' memberitahukan bahwa Perjanjian Kerja Waktu Tertentu (PKWT) antara perusahaan dengan Saudara:</p>' +
-    '<ul style="list-style:disc">' + li('Nama', E(s.Nama)) + li('Jabatan', E(s.Jabatan || '-')) + li('Nomor PKWT', E(s.NomorPKWT || '-')) + li('Masa Berlaku', (s.MasaMulai ? CC.tglPanjang(s.MasaMulai) : '-') + ' sampai dengan ' + (s.MasaAkhir ? CC.tglPanjang(s.MasaAkhir) : '-')) + '</ul>' +
-    CC.paragraf(s.Isi || CC.ISI_PHK, { tanggal: CC.tglPanjang(s.TanggalBerakhir || s.MasaAkhir), nama: E(s.Nama), perusahaan: pt }) +
-    '<div style="margin-top:16px">Dikeluarkan di : ' + E(CC.set('KOTA_PERUSAHAAN')) + ', ' + CC.tglPanjang(s.Tanggal) + '</div><div style="margin-top:6px">' + CC.blokTtd({ atas: 'Hormat kami,', perusahaan: true, gambar: 'TTD_HRD_ID', nama: h.nama, jabatan: h.jabatan }) + '</div>' +
-    (tembusan.length ? '<div class="kecil" style="margin-top:16px">Tembusan:<ol style="margin:2px 0 0">' + tembusan.map(function (t) { return '<li>' + E(t) + '</li>'; }).join('') + '</ol></div>' : ''));
+  S.judul(E(s.Judul || 'Surat Pemberitahuan Berakhirnya PKWT'), 'Nomor: ' + E(s.Nomor));
+  S.para('Kepada Yth,<br>' + CC.sapaan(k && k.JenisKelamin) + ' ' + E(s.Nama) + '<br>di Tempat', { mb: 4, kiri: true });
+  S.para('<b>Perihal: ' + E(s.Perihal || 'Pemberitahuan Tidak Diperpanjangnya PKWT') + '</b>', { mb: 4, kiri: true });
+  S.para('Dengan hormat,');
+  S.para('Bersama surat ini, manajemen <b>' + pt + '</b> memberitahukan bahwa <b>Perjanjian Kerja Waktu Tertentu (PKWT)</b> antara perusahaan dengan Saudara:', { mb: 1.5, ikat: true });
+  S.kv([['Nama', '<b>' + E(s.Nama) + '</b>'], ['Jabatan', E(s.Jabatan || '-')], ['Nomor PKWT', E(s.NomorPKWT || '-')], ['Masa Berlaku', (s.MasaMulai ? CC.tglPanjang(s.MasaMulai) : '-') + ' \u2013 ' + (s.MasaAkhir ? CC.tglPanjang(s.MasaAkhir) : '-')]], { k: 28, peluru: true, mb: 2.5, ind: 6, ikat: true });
+  S.teks(CC.isiPHK(s), { tanggal: CC.tglPanjang(s.TanggalBerakhir || s.MasaAkhir), nama: E(s.Nama), perusahaan: pt });
+  S.ikat();
+  S.para('Dikeluarkan di : ' + E(CC.set('KOTA_PERUSAHAAN')) + ', ' + CC.tglPanjang(s.Tanggal), { mb: 4, kiri: true, ikat: true });
+  S.ttd([{ atas: 'Hormat kami,', perusahaan: true, gambar: 'TTD_HRD_ID', nama: h.nama, jabatan: h.jabatan, tebal: true }, { atas: 'Telah diterima oleh,', kosong: 1, nama: s.Nama, jabatan: s.Jabatan, tebal: true }], { lebar: [62, 38], mb: 4 });
+  if (tembusan.length) S.daftar('Tembusan:', tembusan.map(E));
+  return CC.halamanSurat(S.blok, 'srt');
 };
 
 /* ---------- Registri jenis surat (dipakai daftar, PDF, unduh, unggah) ---------- */

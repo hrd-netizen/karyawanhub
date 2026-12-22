@@ -5,7 +5,7 @@
  * ===================================================================== */
 var CC = CC || {};
 CC.A = CC.A || {};
-CC.VERSI = '1.4.1';
+CC.VERSI = '1.5.0';
 
 CC.PERAN = { admin: 'Admin HRD / Payroll', atasan: 'Atasan / Supervisor', karyawan: 'Karyawan', manajemen: 'Manajemen' };
 CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];
@@ -85,9 +85,9 @@ CC.SET_DEFAULT = {
   ALAMAT_DIREKTUR: '',
   TTD_DIGITAL: 'ya',                   // ya = cap & tanda tangan gambar dicetak di PDF
   JAM_KERJA_MINGGU: 40, HARI_KERJA_BULAN: 30, MASA_PEMBERITAHUAN: 30, KOMPENSASI_RESIGN: '1 (satu) bulan gaji',
-  PENYELESAIAN_DI: 'Dinas Tenaga Kerja dan Transmigrasi', TEMBUSAN_DEFAULT: 'Arsip HRD',
-  KONTRAK_CADANGAN_MM: 6,              // v1.4.1: ruang kosong cadangan di bawah isi tiap halaman kontrak (mm)
-  LOGO_ID: '', CAP_ID: '', TTD_DIREKTUR_ID: '', TTD_HRD_ID: '',
+  PENYELESAIAN_DI: 'Dinas Tenaga Kerja dan Transmigrasi', TEMBUSAN_DEFAULT: 'Arsip HRD\nManager Operation & Maintenance',
+  KONTRAK_CADANGAN_MM: 6,              // v1.4.1: ruang kosong cadangan di bawah isi tiap halaman surat (mm)
+  LOGO_ID: '', KOP_ATAS_ID: '', KOP_BAWAH_ID: '', CAP_ID: '', TTD_DIREKTUR_ID: '', TTD_HRD_ID: '',   // v1.5: LOGO_ID tidak dipakai lagi (kertas kop)
   ZONA_LABEL: 'WIB',
   HARI_KERJA: '1,2,3,4,5,6',          // 0=Minggu … 6=Sabtu
   LIBUR: '',                           // daftar yyyy-MM-dd dipisah koma
@@ -175,6 +175,53 @@ CC.verifikasiToken = function (token, sesi) {
   return u;
 };
 
+/* ---------- v1.5: huruf kapital di awal setiap kata ----------
+ * Dipakai form di browser (saat mengetik) dan server (saat menyimpan) agar data di Airtable seragam:
+ * "andi wijaya" → "Andi Wijaya". Hanya huruf PERTAMA tiap kata yang dibesarkan; huruf lain tidak diubah
+ * (singkatan seperti PT., HRD, BPJS tetap). kalimat = true → hanya awal kalimat (untuk isi/catatan/alasan panjang). */
+CC.KATA_KECIL = /^[dD](an|i)$|^[kK]e$|^[yY]ang$/;   // kata sambung dan/di/ke/yang tetap kecil (kecuali di awal baris); "DI", "DKI" (huruf besar semua) tidak disentuh
+/* singkatan umum yang ditulis huruf kecil → huruf besar semua ("hrd" → "HRD"). Hanya saat isian selesai (keluar dari kolom
+ * & disimpan), tidak saat mengetik, agar kata seperti "itu" atau "gaji" tidak terganggu di tengah pengetikan. */
+CC.SINGKATAN = /^(hr|hrd|ga|it|qa|qc|k3|hse|mep|pt|cv|rt|rw|pkwt|pkwtt|bpjs|npwp|ktp|dki|umr|umk)$/i;
+CC.hurufKapital = function (s, kalimat, singkatan) {
+  s = String(s == null ? '' : s);
+  if (singkatan && !kalimat) s = s.replace(/[A-Za-z0-9]+/g, function (w, i) { var a = s.charAt(i - 1), b = s.charAt(i + w.length); return CC.SINGKATAN.test(w) && !/[A-Za-z0-9]/.test(a) && !/[A-Za-z0-9]/.test(b) ? w.toUpperCase() : w; });
+  var besar = function (m, a, c) { var u = c.toUpperCase(); return a + (u.length === 1 ? u : c); };
+  if (kalimat) return s.replace(/(^\s*|[.!?]\s+|\n\s*)([a-z\u00df-\u00ff])/g, besar);
+  return s.replace(/(^|\s)(\S+)/g, function (m, a, w, i) {
+    var awal = /^[ \t]*$/.test(s.slice(0, i + a.length).split('\n').pop());
+    if (!awal && CC.KATA_KECIL.test(w)) return a + w.charAt(0).toLowerCase() + w.slice(1);
+    var c = w.charAt(0), u = c.toUpperCase();
+    return /[a-z\u00df-\u00ff]/.test(c) && u.length === 1 ? a + u + w.slice(1) : m;
+  });
+};
+/* kolom yang dirapikan server per aksi tulis; 'A.*.b' = kolom b di setiap baris daftar A; awalan '~' = mode kalimat */
+CC.KAPITAL_AKSI = {
+  'karyawan.simpan': ['Nama', 'Jabatan', 'Divisi', 'Bank', 'Alamat', 'TempatLahir', 'Agama', 'Tunjangan.*.Nama', 'Komponen.*.Nama'],
+  'kontrak.simpan': ['Jabatan', 'POH', 'Tunjangan.*.Nama'],
+  'gaji.sesuaikan': ['~Alasan', 'Tunjangan.*.Nama'],
+  'lokasi.simpan': ['Nama', 'Alamat'],
+  'offering.simpan': ['Nama', 'Posisi', 'Alamat', 'Rincian.*.label', '~Catatan'],
+  'skk.simpan': ['Jabatan', '~Keperluan'],
+  'pengalaman.simpan': ['Jabatan', 'Departemen', 'AlasanBerhenti'],
+  'phk.simpan': ['Jabatan', 'Judul', 'Perihal', 'Tembusan', '~Isi'],
+  'pengguna.simpan': ['Nama'], 'crm.simpan': ['Nama'], 'kasbon.simpan': ['Keperluan'], 'jadwal.simpan': ['Judul'], 'target.simpan': ['Nama'], 'catatan.simpan': ['Judul'],
+  'surat.setelan': ['nilai.NAMA_DIREKTUR', 'nilai.JABATAN_DIREKTUR', 'nilai.ALAMAT_DIREKTUR', 'nilai.NAMA_PENANDATANGAN', 'nilai.PENANDATANGAN', 'nilai.KOTA_PERUSAHAAN', 'nilai.PENYELESAIAN_DI', 'nilai.TEMBUSAN_DEFAULT']
+};
+CC.rapikanKapital = function (aksi, p) {
+  (CC.KAPITAL_AKSI[aksi] || []).forEach(function (jalur) {
+    var kal = jalur.charAt(0) === '~', bag = (kal ? jalur.slice(1) : jalur).split('.');
+    (function telusur(o, i) {
+      if (!o || typeof o !== 'object') return;
+      var k = bag[i];
+      if (k === '*') { if (Array.isArray(o)) o.forEach(function (x) { telusur(x, i + 1); }); return; }
+      if (i === bag.length - 1) { if (typeof o[k] === 'string') o[k] = CC.hurufKapital(o[k], kal, true); return; }
+      telusur(o[k], i + 1);
+    })(p, 0);
+  });
+  return p;
+};
+
 /* ---------- Penanganan aksi + RBAC ---------- */
 CC.handle = function (req) {
   var a = CC.A[req.action], p = req.payload || {}, sesi = {};
@@ -189,6 +236,7 @@ CC.handle = function (req) {
   }
   var ctx = { u: u, db: CC.env.db, req: req };
   try {
+    if (a.tulis && CC.KAPITAL_AKSI[req.action]) CC.rapikanKapital(req.action, p);
     var data = a.tulis ? CC.env.lock(function () { return a.fn(ctx, p); }) : a.fn(ctx, p);
     var res = { ok: true, data: data === undefined ? null : data };
     if (sesi.tokenBaru) res.tokenBaru = sesi.tokenBaru;

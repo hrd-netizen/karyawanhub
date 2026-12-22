@@ -4,7 +4,7 @@
  * ===================================================================== */
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL || /TEMPEL|XXXX|^\s*$/.test(CFG.GAS_API_URL);
-var VERSI_APP = '1.4.1';
+var VERSI_APP = '1.5.0';
 
 /* ---------- utilitas ---------- */
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -396,6 +396,34 @@ function kosong(judul, sub, ikon) { return '<div class="kosong"><div class="tile
 /* ---------- unduhan ---------- */
 function unduhBlob(blob, nama) { var a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = nama; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 1500); }
 function unduhB64(b64, nama, mime) { var bin = atob(b64), arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); unduhBlob(new Blob([arr], { type: mime || 'application/pdf' }), nama); }
+/* v1.5: huruf kapital otomatis di awal setiap kata saat mengisi form (semua halaman, termasuk form buatan khusus).
+ * Dilewati: email, sandi, angka/rupiah, tanggal/jam, telepon, pencarian, serta nomor & kode (NIK, No. KTP/rekening/BPJS,
+ * nomor surat, format penomoran, token). Isian panjang (isi surat, catatan, alasan, keperluan, pesan) → awal kalimat saja.
+ * Atribut data-kapital="tidak|kata|kalimat" bisa memaksa perilaku. */
+var KAPITAL = {
+  tipeLewat: /^(email|password|tel|url|number|date|datetime-local|time|month|week|search|hidden|file|checkbox|radio|color|range)$/,
+  namaLewat: /^(NIK|NIP|NPWP|Nomor|Format|Kode|Username|Token|Lat|Lng|Radius)|^No[A-Z]|(Email|Sandi|Password|Token|Kode|URL|Url|_ID|ID)$|^(EMAIL|KODE|FONNTE|GAS|AIRTABLE|SESSION)/,
+  namaKalimat: /^(Isi|Catatan|Alasan|Keperluan|Pesan|Keterangan|Deskripsi|Checklist)$/i,
+  mode: function (el) {
+    if (!el || el.readOnly || el.disabled) return '';
+    var tag = el.tagName, n = el.name || '';
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA') return '';
+    var paksa = el.getAttribute('data-kapital'); if (paksa) return paksa === 'tidak' ? '' : paksa;
+    if (tag === 'INPUT' && KAPITAL.tipeLewat.test(el.type || 'text')) return '';
+    if (/^(numeric|decimal|tel|email|url)$/.test(el.inputMode || '') || el.hasAttribute('data-rupiah') || el.hasAttribute('data-n')) return '';
+    if (n && KAPITAL.namaLewat.test(n)) return '';
+    if (/^cari/i.test(el.placeholder || '') || el.closest('.search')) return '';
+    return KAPITAL.namaKalimat.test(n) || (tag === 'TEXTAREA' && !n) ? 'kalimat' : 'kata';
+  },
+  terap: function (el, selesai) {
+    var m = KAPITAL.mode(el); if (!m || !window.CC || !CC.hurufKapital) return;
+    var v = el.value, nv = CC.hurufKapital(v, m === 'kalimat', selesai); if (nv === v || nv.length !== v.length) return;
+    var a = el.selectionStart, b = el.selectionEnd; el.value = nv; try { el.setSelectionRange(a, b); } catch (e) { /* tipe tanpa seleksi */ }
+  }
+};
+document.addEventListener('input', function (e) { if (!e.isComposing) KAPITAL.terap(e.target); }, true);
+document.addEventListener('compositionend', function (e) { KAPITAL.terap(e.target); }, true);
+document.addEventListener('change', function (e) { KAPITAL.terap(e.target, true); }, true);   // keluar dari kolom: singkatan → huruf besar
 function cetakHTML(html) {
   var f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();

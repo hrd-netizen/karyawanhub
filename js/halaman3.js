@@ -40,6 +40,28 @@ function gambarKeDataUrl(file, maks) {
     img.src = url;
   });
 }
+/* v1.5: kertas kop A4 → bagian atas & bawah. Baris berisi = ada piksel tidak putih; celah putih terpanjang = bidang isi.
+ * Hasil JPEG lebar ≤ 1800 px (±215 dpi pada A4). Pemakaian di PDF: tinggi dihitung dari rasio, lebar 210 mm. */
+function pecahKertasKop(file) {
+  return new Promise(function (ok, no) {
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onload = function () {
+      URL.revokeObjectURL(url);
+      var s = Math.min(1, 1800 / img.width), W = Math.round(img.width * s), H = Math.round(img.height * s), c = document.createElement('canvas'); c.width = W; c.height = H;
+      var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.drawImage(img, 0, 0, W, H);
+      var d = x.getImageData(0, 0, W, H).data, isi = new Uint8Array(H);
+      for (var y = 0; y < H; y++) { var n = 0; for (var i = y * W * 4, e = i + W * 4; i < e; i += 4) { if (Math.min(d[i], d[i + 1], d[i + 2]) < 231 && ++n > 2) break; } isi[y] = n > 2 ? 1 : 0; }
+      var best = [0, 0, 0];
+      for (var a = 0; a < H;) { if (isi[a]) { a++; continue; } var b = a; while (b < H && !isi[b]) b++; if (b - a > best[0]) best = [b - a, a, b]; a = b; }
+      if (best[0] < H * 0.35) return no(new ApiError('VALIDATION', 'Bagian tengah kertas kop tidak kosong. Unggah kertas kop A4 dengan area tulisan yang putih bersih.'));
+      var y1 = Math.min(H, best[1] + 2), y2 = Math.max(0, best[2] - 2);
+      var potong = function (ya, yb) { if (yb - ya < 4) return ''; var k = document.createElement('canvas'); k.width = W; k.height = yb - ya; k.getContext('2d').drawImage(c, 0, ya, W, yb - ya, 0, 0, W, yb - ya); return k.toDataURL('image/jpeg', 0.9); };
+      ok({ atas: potong(0, y1) || '__HAPUS__', bawah: potong(y2, H) || '__HAPUS__' });
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); no(new ApiError('VALIDATION', 'Berkas bukan gambar yang valid.')); };
+    img.src = url;
+  });
+}
 /* Tombol dokumen standar: PDF | unggah TTD | unduh TTD */
 function tombolDok(jenis, r) {
   return '<div class="row nw" style="justify-content:flex-end;gap:6px">' +
@@ -76,8 +98,18 @@ function opsiKaryawan(d, semua) { return d.karyawan.filter(function (k) { return
 
 /* ---------- Form tiap jenis surat ---------- */
 function formOffering(d, o) {
-  var rinci = o && o.Rincian && o.Rincian.length ? o.Rincian : [{ label: 'Gaji Pokok', nominal: '', satuan: '/Bulan' }];
-  var baris = function (x) { return '<div class="row nw ol-r" style="gap:6px;margin-bottom:6px"><input class="inp" data-l placeholder="Rincian (mis. Gaji Pokok)" value="' + esc(x.label || '') + '" style="flex:2"><input class="inp" data-n inputmode="numeric" placeholder="Nominal" value="' + (x.nominal ? angka(x.nominal) : '') + '" style="flex:1.4"><input class="inp" data-s placeholder="/Bulan" value="' + esc(x.satuan || '') + '" style="flex:1"><button type="button" class="btn ik sm o" data-hps aria-label="Hapus baris">' + ik('x', 's') + '</button></div>'; };
+  /* v1.5: rincian = pilihan komponen gaji (sama dengan paket kontrak) + "Lainnya" untuk tunjangan di luar daftar */
+  var KOMP = CC.KOMPONEN_OFFERING, SAT = CC.SATUAN_OFFERING;
+  var rinci = o && o.Rincian && o.Rincian.length ? o.Rincian : [{ label: 'Gaji Pokok Proyek', nominal: '', satuan: '/Bulan' }];
+  var baris = function (x) {
+    var lbl = x.label || '', lain = !!lbl && KOMP.indexOf(lbl) < 0, sat = x.satuan || '/Bulan';
+    var opsiK = KOMP.map(function (k) { return '<option' + (k === lbl ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join('') + '<option value="__lain"' + (lain ? ' selected' : '') + '>Lainnya…</option>';
+    var opsiS = SAT.concat(SAT.indexOf(sat) < 0 ? [sat] : []).map(function (k) { return '<option' + (k === sat ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join('');
+    return '<div class="ol-r" style="margin-bottom:8px"><div class="row nw" style="gap:6px"><select class="inp" data-l aria-label="Komponen" style="flex:2;min-width:0">' + (lbl ? '' : '<option value="">— Pilih komponen —</option>') + opsiK + '</select>' +
+      '<input class="inp" data-n inputmode="numeric" placeholder="Nominal" aria-label="Nominal" value="' + (x.nominal ? angka(x.nominal) : '') + '" style="flex:1.3;min-width:0">' +
+      '<select class="inp" data-s aria-label="Satuan" style="flex:1.1;min-width:0">' + opsiS + '</select><button type="button" class="btn ik sm o" data-hps aria-label="Hapus baris">' + ik('x', 's') + '</button></div>' +
+      '<input class="inp" data-lain placeholder="Nama tunjangan lainnya (mis. Tunjangan Kemahalan Daerah)" aria-label="Nama komponen lainnya" value="' + (lain ? esc(lbl) : '') + '" style="margin-top:6px"' + (lain ? '' : ' hidden') + '></div>';
+  };
   var el = null;
   Form.buka({ judul: o ? 'Ubah Offering Letter' : 'Buat Offering Letter', lebar: true, nilai: o || { Tanggal: tglISO(), Status: 'Draf' }, fields: [
     { k: 'KaryawanID', label: 'Kandidat sudah terdaftar sebagai karyawan? (opsional)', type: 'select', penuh: true, opsi: opsiKaryawan(d, true), kosong: '— Kandidat baru —' },
@@ -85,16 +117,25 @@ function formOffering(d, o) {
     { k: 'Email', label: 'Email', type: 'email' }, { k: 'NoHP', label: 'No. HP', type: 'tel' },
     { k: 'Tanggal', label: 'Tanggal surat', type: 'date', wajib: true }, { k: 'Status', label: 'Status', type: 'select', kosong: false, opsi: ['Draf', 'Terkirim', 'Diterima', 'Ditolak'] },
     { k: 'Nomor', label: 'Nomor (opsional)', bantuan: BANTU_NOMOR, penuh: true }, { k: 'Catatan', label: 'Catatan tambahan di surat (opsional)', type: 'textarea' }
-  ], catatan: '<div class="tebal mt">Rincian penawaran</div><div id="olR">' + rinci.map(baris).join('') + '</div><button type="button" class="btn sm o" id="olT">' + ik('plus', 's') + ' Tambah rincian</button>',
+  ], catatan: '<div class="tebal mt">Rincian penawaran</div><p class="muted kecil" style="margin:2px 0 8px">Pilih komponen gaji; pilih <b>Lainnya…</b> untuk tunjangan yang tidak ada di daftar. Komponen yang tidak dipilih tidak dicetak.</p><div id="olR">' + rinci.map(baris).join('') + '</div><button type="button" class="btn sm o" id="olT">' + ik('plus', 's') + ' Tambah rincian</button>',
     tambahan: function (e) {
       el = e; var box = $('#olR', e);
-      $('#olT', e).addEventListener('click', function () { box.insertAdjacentHTML('beforeend', baris({ satuan: '/Bulan' })); });
+      $('#olT', e).addEventListener('click', function () {
+        var dipakai = $$('[data-l]', box).map(function (x) { return x.value; }), saran = KOMP.filter(function (k) { return dipakai.indexOf(k) < 0; })[0] || '';
+        box.insertAdjacentHTML('beforeend', baris({ label: saran, satuan: /^Tunjangan (Kehadiran|Transport)$/.test(saran) ? '/Hari Hadir' : '/Bulan' }));
+      });
+      box.addEventListener('change', function (ev) {
+        if (!ev.target.hasAttribute('data-l')) return; var r = ev.target.closest('.ol-r'), l = $('[data-lain]', r), sat = $('[data-s]', r);
+        sat.value = /^Tunjangan (Kehadiran|Transport)$/.test(ev.target.value) ? '/Hari Hadir' : '/Bulan';   // satuan menyesuaikan komponen (tetap bisa diubah)
+        l.hidden = ev.target.value !== '__lain'; if (!l.hidden) l.focus();
+      });
       box.addEventListener('click', function (ev) { var b = ev.target.closest('[data-hps]'); if (b) b.closest('.ol-r').remove(); });
       box.addEventListener('input', function (ev) { if (ev.target.hasAttribute('data-n')) { var n = ev.target.value.replace(/\D/g, ''); ev.target.value = n ? angka(n) : ''; } });
       var sel = $('[name=KaryawanID]', e); sel.addEventListener('change', function () { var k = d.karyawan.filter(function (x) { return x.id === sel.value; })[0]; if (k) { $('[name=Nama]', e).value = k.Nama; if (!$('[name=Posisi]', e).value) $('[name=Posisi]', e).value = k.Jabatan || ''; } });
     },
     simpan: function (v) {
-      v.Rincian = $$('.ol-r', el).map(function (r) { return { label: $('[data-l]', r).value.trim(), nominal: Number($('[data-n]', r).value.replace(/\D/g, '')) || 0, satuan: $('[data-s]', r).value.trim() }; }).filter(function (x) { return x.label; });
+      v.Rincian = $$('.ol-r', el).map(function (r) { var k = $('[data-l]', r).value; return { label: (k === '__lain' ? $('[data-lain]', r).value : k).trim(), nominal: Number($('[data-n]', r).value.replace(/\D/g, '')) || 0, satuan: $('[data-s]', r).value.trim() }; }).filter(function (x) { return x.label; });
+      if (!v.Rincian.length) return Promise.reject(new ApiError('VALIDATION', 'Pilih minimal satu komponen rincian penawaran.'));
       return T('offering.simpan', v);
     }, setelah: function (r) { toast(r.pesan, 'ok'); kurasNotif(); Router.muatUlang(); } });
 }
@@ -125,7 +166,7 @@ function formPHK(d, s) {
     { k: 'KaryawanID', label: 'Karyawan', type: 'select', wajib: true, opsi: opsiKaryawan(d, true) }, { k: 'KontrakID', label: 'Kontrak (PKWT) yang berakhir', type: 'select', opsi: s ? kontrakDari(s.KaryawanID) : [] },
     { k: 'Tanggal', label: 'Tanggal dikeluarkan', type: 'date', wajib: true }, { k: 'TanggalBerakhir', label: 'Hubungan kerja berakhir pada', type: 'date', wajib: true },
     { k: 'Judul', label: 'Judul surat' }, { k: 'Perihal', label: 'Perihal' },
-    { k: 'Isi', label: 'Isi surat setelah data karyawan', type: 'textarea', bantuan: 'Pisahkan paragraf dengan baris kosong. {tanggal} = tanggal berakhir.' },
+    { k: 'Isi', label: 'Isi surat setelah data karyawan', type: 'textarea', bantuan: 'Pisahkan paragraf dengan baris kosong. {tanggal} = tanggal berakhir. Apit dengan ** untuk huruf tebal, mis. **tidak diperpanjang**.' },
     { k: 'Tembusan', label: 'Tembusan (satu per baris)', type: 'textarea' }, { k: 'Nomor', label: 'Nomor (opsional)', bantuan: BANTU_NOMOR, penuh: true },
     { k: 'akhiriKontrak', label: 'Tandai kontrak "Diakhiri" dan isi tanggal keluar karyawan', type: 'checkbox' }
   ], simpan: function (v) { return T('phk.simpan', v); }, setelah: function (r) { toast(r.pesan, 'ok'); kurasNotif(); Router.muatUlang(); },
@@ -160,13 +201,18 @@ var KOP_FS = [
   { judul: 'Isi kontrak' }, { k: 'JAM_KERJA_MINGGU', label: 'Jam kerja efektif per minggu', type: 'number' }, { k: 'HARI_KERJA_BULAN', label: 'Jumlah hari kerja per bulan', type: 'number' },
   { k: 'MASA_PEMBERITAHUAN', label: 'Pemberitahuan putus kerja (hari)', type: 'number' }, { k: 'KOMPENSASI_RESIGN', label: 'Kompensasi bila mengundurkan diri' },
   { k: 'PENYELESAIAN_DI', label: 'Tempat penyelesaian perselisihan' }, { k: 'TEMBUSAN_DEFAULT', label: 'Tembusan bawaan surat pemberhentian', type: 'textarea' },
-  { k: 'KONTRAK_CADANGAN_MM', label: 'Ruang cadangan di bawah isi tiap halaman kontrak (mm)', type: 'number', min: 0, max: 60, ph: '6', bantuan: 'Bawaan 6. Naikkan bila isi kontrak tumpah ke halaman berikutnya; turunkan agar halaman lebih penuh. Klik Buat ulang PDF sesudahnya.' },
+  { k: 'KONTRAK_CADANGAN_MM', label: 'Ruang cadangan di bawah isi tiap halaman surat (mm)', type: 'number', min: 0, max: 60, ph: '6', bantuan: 'Bawaan 6. Naikkan bila isi kontrak tumpah ke halaman berikutnya; turunkan agar halaman lebih penuh. Klik Buat ulang PDF sesudahnya.' },
   { k: 'TTD_DIGITAL', label: 'Cetak cap & tanda tangan gambar di PDF', type: 'select', kosong: false, opsi: [{ v: 'ya', l: 'Ya — PDF langsung bertanda tangan' }, { v: 'tidak', l: 'Tidak — ditandatangani basah lalu diunggah' }] }
 ];
 function htmlKop(v, g) {
   var kotak = function (k, label, ket) { return '<div class="card flat" style="text-align:center"><div class="kecil tebal">' + label + '</div><div style="height:90px;display:flex;align-items:center;justify-content:center;margin:8px 0;background:var(--surface-2);border-radius:10px">' + (g[k] ? '<img src="' + g[k] + '" alt="" style="max-height:80px;max-width:100%">' : '<span class="muted kecil">Belum diunggah</span>') + '</div><div class="muted kecil" style="min-height:32px">' + ket + '</div><div class="row" style="justify-content:center"><button class="btn sm o" data-g="' + k + '">' + ik('upload', 's') + ' Unggah</button>' + (g[k] ? '<button class="btn sm o" data-gh="' + k + '">Hapus</button>' : '') + '</div></div>'; };
-  return '<div class="card"><div class="card-h"><h2>Gambar kop, cap & tanda tangan</h2><p>PNG dengan latar transparan memberi hasil terbaik. Gambar disimpan di Google Drive, bukan di kode aplikasi.</p></div>' +
-    '<div class="g4">' + kotak('LOGO_ID', 'Logo perusahaan', 'Tampil di kop setiap surat') + kotak('CAP_ID', 'Cap / stempel', 'Ditumpuk dengan tanda tangan') + kotak('TTD_DIREKTUR_ID', 'Tanda tangan direktur', 'Kontrak & offering letter') + kotak('TTD_HRD_ID', 'Tanda tangan HRD', 'Keterangan, pengalaman, pemberhentian') + '</div></div>' +
+  /* v1.5: kertas kop A4 (logo perusahaan tidak dipakai lagi); pratinjau mini = bagian atas + bawah pada kertas A4 */
+  var ada = g.KOP_ATAS_ID || g.KOP_BAWAH_ID;
+  var kertas = '<div class="card flat kop-kertas"><div class="kop-a4">' + (ada ? (g.KOP_ATAS_ID ? '<img src="' + g.KOP_ATAS_ID + '" alt="Kop bagian atas">' : '') + '<div class="kop-isi"><i></i><i></i><i></i><i></i><i></i></div>' + (g.KOP_BAWAH_ID ? '<img src="' + g.KOP_BAWAH_ID + '" alt="Kop bagian bawah">' : '') : '<span class="muted kecil">Belum diunggah</span>') + '</div>' +
+    '<div><div class="tebal">Kertas kop surat (A4)</div><div class="muted kecil" style="margin:4px 0 10px">Unggah gambar kertas kop satu halaman A4 (JPG/PNG, mis. hasil ekspor dari Word/Canva). Bagian atas dan bawahnya dipasang di <b>setiap halaman semua surat</b>: PKWT/PKWTT, offering letter, keterangan kerja, pengalaman kerja, dan pemberhentian. Bagian tengah gambar harus kosong.</div>' +
+    '<div class="row"><button class="btn sm p" data-g="KOP">' + ik('upload', 's') + (ada ? ' Ganti kertas kop' : ' Unggah kertas kop') + '</button>' + (ada ? '<button class="btn sm o" data-gh="KOP">Hapus</button>' : '') + '</div></div></div>';
+  return '<div class="card"><div class="card-h"><h2>Kertas kop, cap & tanda tangan</h2><p>Gambar disimpan di Google Drive, bukan di kode aplikasi. Untuk cap dan tanda tangan, PNG berlatar transparan memberi hasil terbaik.</p></div>' + kertas +
+    '<div class="g3 mt">' + kotak('CAP_ID', 'Cap / stempel', 'Ditumpuk dengan tanda tangan') + kotak('TTD_DIREKTUR_ID', 'Tanda tangan direktur', 'Kontrak & offering letter') + kotak('TTD_HRD_ID', 'Tanda tangan HRD', 'Keterangan, pengalaman, pemberhentian') + '</div></div>' +
     '<div class="card mt"><div id="fKop">' + Form.html(KOP_FS, v) + '</div><button class="btn p besar mt" data-kop>' + ik('ok') + ' Simpan setelan surat</button></div>';
 }
 Router.daftar('surat', {
@@ -179,11 +225,11 @@ Router.daftar('surat', {
       if (ctx.basi()) return;
       var d = x[0], J = JENIS_SURAT[st.tab];
       var tabs = [['offering', 'Offering Letter', d.offering.length], ['skk', 'Keterangan Kerja', d.skk.length], ['pengalaman', 'Pengalaman Kerja', d.pengalaman.length], ['phk', 'Pemberhentian', d.phk.length], ['kop', 'Kop & Penanda Tangan']];
-      var belumKop = !d.gambarAda.LOGO_ID || !d.setelan.NAMA_DIREKTUR || d.setelan.NAMA_DIREKTUR === 'Direktur Utama';
+      var belumKop = !d.gambarAda.KOP_ATAS_ID || !d.setelan.NAMA_DIREKTUR || d.setelan.NAMA_DIREKTUR === 'Direktur Utama';
       var tombol = J ? '<button class="btn p" data-baru>' + ik('plus', 's') + ' ' + J.tombol + '</button>' : '';
       var h = hdrM('Surat HR', { back: true, kanan: J ? '<button class="btn ik p" data-baru aria-label="Buat">' + ik('plus') + '</button>' : '' }) + hdrD('Surat HR', 'Offering letter, surat keterangan kerja, pengalaman kerja, dan pemberhentian — PDF otomatis + unggah versi bertanda tangan.', tombol);
       h += '<div class="seg" style="margin-bottom:16px;flex-wrap:wrap">' + tabs.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (st.tab === t[0] ? 'on' : '') + '">' + t[1] + (t[2] != null ? ' (' + t[2] + ')' : '') + '</button>'; }).join('') + '</div>';
-      if (belumKop && st.tab !== 'kop') h += '<div class="card mb" style="background:var(--med-bg);color:var(--med)"><b>Kop surat belum lengkap</b><div class="kecil" style="margin:4px 0 8px">Unggah logo, cap, dan tanda tangan, lalu isi nama direktur & HRD agar PDF sama seperti surat resmi perusahaan.</div><button class="btn sm p" data-tab="kop">Atur kop & penanda tangan</button></div>';
+      if (belumKop && st.tab !== 'kop') h += '<div class="card mb" style="background:var(--med-bg);color:var(--med)"><b>Kop surat belum lengkap</b><div class="kecil" style="margin:4px 0 8px">Unggah kertas kop, cap, dan tanda tangan, lalu isi nama direktur & HRD agar PDF sama seperti surat resmi perusahaan.</div><button class="btn sm p" data-tab="kop">Atur kop & penanda tangan</button></div>';
       if (J) h += '<div class="card"><div id="tblS"></div></div>';
       else h += htmlKop(Object.assign({}, d.setelan, st.draf || {}), x[1] || {});
       ctx.el.innerHTML = h;
@@ -205,11 +251,12 @@ Router.daftar('surat', {
           var k = b.getAttribute('data-g'), g = {};
           pilihBerkas('image/png,image/jpeg,image/webp').then(function (f) {
             if (!f) return; b.classList.add('sibuk');
-            gambarKeDataUrl(f, k === 'LOGO_ID' ? 600 : 500).then(function (u) { g[k] = u; return T('surat.setelan', { gambar: g }, { batasMs: 120000 }); })
+            (k === 'KOP' ? pecahKertasKop(f).then(function (x) { g.KOP_ATAS_ID = x.atas; g.KOP_BAWAH_ID = x.bawah; }) : gambarKeDataUrl(f, 500).then(function (u) { g[k] = u; }))
+              .then(function () { return T('surat.setelan', { gambar: g }, { batasMs: 120000 }); })
               .then(function () { toast('Gambar disimpan', 'ok'); Router.muatUlang(); }, function (er) { b.classList.remove('sibuk'); gagal(er); });
           });
         });
-        ctx.on('click', '[data-gh]', function (e, b) { var g = {}; g[b.getAttribute('data-gh')] = '__HAPUS__'; T('surat.setelan', { gambar: g }).then(function () { toast('Gambar dihapus', 'ok'); Router.muatUlang(); }, gagal); });
+        ctx.on('click', '[data-gh]', function (e, b) { var g = {}, k = b.getAttribute('data-gh'); if (k === 'KOP') { g.KOP_ATAS_ID = '__HAPUS__'; g.KOP_BAWAH_ID = '__HAPUS__'; } else g[k] = '__HAPUS__'; T('surat.setelan', { gambar: g }).then(function () { toast('Gambar dihapus', 'ok'); Router.muatUlang(); }, gagal); });
       }
     });
   }
