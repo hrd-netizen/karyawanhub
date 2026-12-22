@@ -323,3 +323,18 @@ table.harian .tag { padding: 1px 8px; font-size: 11px; }
   .pkt-r .df { text-align: left; }
 }
 .mc { grid-template-columns: minmax(0, 1fr); }   /* v1.4: kartu HP tidak melebar karena isi tanpa jeda baris */
+
+/* v1.5: tab Kop & Penanda Tangan — 4 kartu seragam; kertas kop = mini A4 */
+.kop-4 { grid-auto-rows: 1fr; }   /* semua kartu sama tinggi, juga saat 2 × 2 di HP */
+.kop-g { text-align: center; display: flex; flex-direction: column; }
+.kop-p { height: 90px; display: flex; align-items: center; justify-content: center; margin: 8px 0; background: var(--surface-2); border-radius: 10px; overflow: hidden; }
+.kop-p > img { max-height: 80px; max-width: 100%; }
+.kop-k { min-height: 32px; flex: 1; }
+.kop-t { justify-content: center; flex-wrap: nowrap; gap: 6px; }
+@media (max-width: 520px) { .kop-h span { display: none; } }   /* HP: tombol hapus cukup ikon agar satu baris */
+.kop-a4 { height: 80px; aspect-ratio: 210 / 297; background: #fff; border: 1px solid var(--border, #ddd); border-radius: 2px; box-shadow: 0 1px 3px rgba(0,0,0,.1); display: flex; flex-direction: column; justify-content: space-between; align-items: center; overflow: hidden; }
+.kop-a4 img { display: block; width: 100%; height: auto; }
+.kop-isi { flex: 1; width: 76%; padding: 4px 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.kop-isi i { display: block; height: 2px; background: #e3e3e3; border-radius: 1px; }
+.kop-isi i:nth-child(2n) { width: 70%; }
+.g2 > .card + .card, .g3 > .card + .card, .g4 > .card + .card { margin-top: 0; }   /* kartu dalam grid sejajar */

@@ -5,7 +5,7 @@
  * ===================================================================== */
 var CC = CC || {};
 CC.A = CC.A || {};
-CC.VERSI = '1.5.0';
+CC.VERSI = '1.5.1';
 
 CC.PERAN = { admin: 'Admin HRD / Payroll', atasan: 'Atasan / Supervisor', karyawan: 'Karyawan', manajemen: 'Manajemen' };
 CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];

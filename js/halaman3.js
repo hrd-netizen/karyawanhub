@@ -205,14 +205,17 @@ var KOP_FS = [
   { k: 'TTD_DIGITAL', label: 'Cetak cap & tanda tangan gambar di PDF', type: 'select', kosong: false, opsi: [{ v: 'ya', l: 'Ya — PDF langsung bertanda tangan' }, { v: 'tidak', l: 'Tidak — ditandatangani basah lalu diunggah' }] }
 ];
 function htmlKop(v, g) {
-  var kotak = function (k, label, ket) { return '<div class="card flat" style="text-align:center"><div class="kecil tebal">' + label + '</div><div style="height:90px;display:flex;align-items:center;justify-content:center;margin:8px 0;background:var(--surface-2);border-radius:10px">' + (g[k] ? '<img src="' + g[k] + '" alt="" style="max-height:80px;max-width:100%">' : '<span class="muted kecil">Belum diunggah</span>') + '</div><div class="muted kecil" style="min-height:32px">' + ket + '</div><div class="row" style="justify-content:center"><button class="btn sm o" data-g="' + k + '">' + ik('upload', 's') + ' Unggah</button>' + (g[k] ? '<button class="btn sm o" data-gh="' + k + '">Hapus</button>' : '') + '</div></div>'; };
-  /* v1.5: kertas kop A4 (logo perusahaan tidak dipakai lagi); pratinjau mini = bagian atas + bawah pada kertas A4 */
-  var ada = g.KOP_ATAS_ID || g.KOP_BAWAH_ID;
-  var kertas = '<div class="card flat kop-kertas"><div class="kop-a4">' + (ada ? (g.KOP_ATAS_ID ? '<img src="' + g.KOP_ATAS_ID + '" alt="Kop bagian atas">' : '') + '<div class="kop-isi"><i></i><i></i><i></i><i></i><i></i></div>' + (g.KOP_BAWAH_ID ? '<img src="' + g.KOP_BAWAH_ID + '" alt="Kop bagian bawah">' : '') : '<span class="muted kecil">Belum diunggah</span>') + '</div>' +
-    '<div><div class="tebal">Kertas kop surat (A4)</div><div class="muted kecil" style="margin:4px 0 10px">Unggah gambar kertas kop satu halaman A4 (JPG/PNG, mis. hasil ekspor dari Word/Canva). Bagian atas dan bawahnya dipasang di <b>setiap halaman semua surat</b>: PKWT/PKWTT, offering letter, keterangan kerja, pengalaman kerja, dan pemberhentian. Bagian tengah gambar harus kosong.</div>' +
-    '<div class="row"><button class="btn sm p" data-g="KOP">' + ik('upload', 's') + (ada ? ' Ganti kertas kop' : ' Unggah kertas kop') + '</button>' + (ada ? '<button class="btn sm o" data-gh="KOP">Hapus</button>' : '') + '</div></div></div>';
-  return '<div class="card"><div class="card-h"><h2>Kertas kop, cap & tanda tangan</h2><p>Gambar disimpan di Google Drive, bukan di kode aplikasi. Untuk cap dan tanda tangan, PNG berlatar transparan memberi hasil terbaik.</p></div>' + kertas +
-    '<div class="g3 mt">' + kotak('CAP_ID', 'Cap / stempel', 'Ditumpuk dengan tanda tangan') + kotak('TTD_DIREKTUR_ID', 'Tanda tangan direktur', 'Kontrak & offering letter') + kotak('TTD_HRD_ID', 'Tanda tangan HRD', 'Keterangan, pengalaman, pemberhentian') + '</div></div>' +
+  /* v1.5: empat kartu sama besar dalam satu baris (2 × 2 di HP): kertas kop, cap, tanda tangan direktur, tanda tangan HRD.
+   * pratinjau = isi kotak abu-abu setinggi 90 px; kartu kertas kop menampilkan mini A4 (bagian atas + bawah). */
+  var kotak = function (k, label, ket, ada, pratinjau) {
+    return '<div class="card flat kop-g"><div class="kecil tebal">' + label + '</div><div class="kop-p">' + (ada ? pratinjau : '<span class="muted kecil">Belum diunggah</span>') + '</div>' +
+      '<div class="muted kecil kop-k">' + ket + '</div><div class="row kop-t"><button class="btn sm o" data-g="' + k + '">' + ik('upload', 's') + (ada ? ' Ganti' : ' Unggah') + '</button>' + (ada ? '<button class="btn sm o kop-h" data-gh="' + k + '" aria-label="Hapus ' + label + '" title="Hapus">' + ik('hapus', 's') + '<span> Hapus</span></button>' : '') + '</div></div>';
+  };
+  var gbr = function (k, label, ket) { return kotak(k, label, ket, !!g[k], '<img src="' + g[k] + '" alt="">'); };
+  var a4 = '<div class="kop-a4">' + (g.KOP_ATAS_ID ? '<img src="' + g.KOP_ATAS_ID + '" alt="Kop bagian atas">' : '<span></span>') + '<div class="kop-isi"><i></i><i></i><i></i><i></i></div>' + (g.KOP_BAWAH_ID ? '<img src="' + g.KOP_BAWAH_ID + '" alt="Kop bagian bawah">' : '<span></span>') + '</div>';
+  return '<div class="card"><div class="card-h"><h2>Kertas kop, cap & tanda tangan</h2><p>Gambar disimpan di Google Drive, bukan di kode aplikasi. Kertas kop: gambar satu halaman A4 (JPG/PNG) yang bagian tengahnya putih; bagian atas & bawahnya dipasang di setiap halaman semua surat. Cap & tanda tangan: PNG berlatar transparan memberi hasil terbaik.</p></div>' +
+    '<div class="g4 kop-4">' + kotak('KOP', 'Kertas kop surat (A4)', 'Setiap halaman semua surat', !!(g.KOP_ATAS_ID || g.KOP_BAWAH_ID), a4) + gbr('CAP_ID', 'Cap / stempel', 'Ditumpuk dengan tanda tangan') +
+    gbr('TTD_DIREKTUR_ID', 'Tanda tangan direktur', 'Kontrak & offering letter') + gbr('TTD_HRD_ID', 'Tanda tangan HRD', 'Keterangan, pengalaman, pemberhentian') + '</div></div>' +
     '<div class="card mt"><div id="fKop">' + Form.html(KOP_FS, v) + '</div><button class="btn p besar mt" data-kop>' + ik('ok') + ' Simpan setelan surat</button></div>';
 }
 Router.daftar('surat', {
