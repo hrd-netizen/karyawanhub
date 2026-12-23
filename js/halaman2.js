@@ -102,6 +102,17 @@ function detailKaryawan(id) {
     });
   }, gagal);
 }
+/* v1.5.3: status kontrak per karyawan untuk tabel & kartu */
+function tagKontrak(r) {
+  if (!r.kontrak) return tag('Tanpa kontrak', 'abu');
+  var s = r.kontrak.status; return tag(s === 'Diakhiri' ? 'Diakhiri' : s === 'Habis' ? 'Habis' : s === 'Akan Habis' ? 'Akan Habis' : 'Aktif');
+}
+function sisaKontrak(k) {
+  if (!k || !k.TanggalAkhir) return '';
+  var n = Math.round((new Date(k.TanggalAkhir + 'T00:00:00') - new Date(tglISO() + 'T00:00:00')) / 864e5);
+  return n < 0 ? '<small class="merah">lewat ' + (-n) + ' hari</small>' : n <= 30 ? '<small class="oranye">' + (n ? n + ' hari lagi' : 'berakhir hari ini') + '</small>' : '';
+}
+function perluKontrak(r) { return r.Aktif && Sesi.peran() === 'admin' && (!r.kontrak || r.kontrak.status === 'Habis' || r.kontrak.status === 'Diakhiri'); }
 Router.daftar('karyawan', {
   judul: 'Karyawan & Kontrak', kerangka: 'tabel',
   muat: function () { return [['karyawan.list', {}]]; },
@@ -112,11 +123,20 @@ Router.daftar('karyawan', {
       if (ctx.basi()) return;
       var s = d.stat, tombol = '<button class="btn o" data-kontrak>' + ik('pdf', 's') + ' Buat Kontrak PDF</button><button class="btn p" data-tambah>' + ik('plus', 's') + ' Tambah Karyawan</button>';
       var h = hdrM('Karyawan & Kontrak', { back: true, kanan: TOMBOL_SEGAR('btn ik o') + '<button class="btn ik p" data-tambah aria-label="Tambah">' + ik('plus') + '</button>' }) + hdrD('Data Karyawan & Kontrak', 'Kelola database karyawan, penempatan proyek, serta status masa berlaku kontrak kerja.', tombol);
-      h += '<div class="g4">' + statD('Total Karyawan', s.total, 'users', 't-blue') + statD('Kontrak Aktif', s.kontrakAktif, 'perisai', 't-green') + '<div class="card stat-d"><div class="row nw between"><span class="l">Kontrak Habis &lt;30 Hari</span><span class="tile s t-orange">' + ik('clock', 's') + '</span></div><div class="row" style="margin-top:14px;align-items:center"><span class="n" style="margin:0">' + s.habis30 + '</span>' + (s.habis30 ? tag('Perlu Perhatian', 'med') : '') + '</div></div>' + statD('Pengajuan Resign', s.resign, 'door', 't-pink') + '</div>';
+      /* v1.5.3: ringkasan status kontrak (dihitung dari daftar yang sama dengan tabel); kartu bisa diklik untuk menyaring */
+      var aktifK = d.rows.filter(function (r) { return r.Aktif; }), stK = function (r) { return r.kontrak ? r.kontrak.status : 'Tanpa'; };
+      var nHabis = aktifK.filter(function (r) { return stK(r) === 'Habis' || stK(r) === 'Diakhiri'; }).length, nTanpa = aktifK.filter(function (r) { return !r.kontrak; }).length;
+      var kartuK = function (fk, label, n, ikon, warna, catatan) { return '<button type="button" class="card stat-d stat-k' + (st.chip === fk && fk ? ' on' : '') + '" data-fk="' + fk + '"><div class="row nw between"><span class="l">' + label + '</span><span class="tile s ' + warna + '">' + ik(ikon, 's') + '</span></div><div class="row" style="margin-top:14px;align-items:center"><span class="n" style="margin:0">' + n + '</span>' + (n && catatan ? catatan : '') + '</div></button>'; };
+      h += '<div class="g6k">' + kartuK('', 'Total Karyawan', s.total, 'users', 't-blue') + kartuK('Kontrak Aktif', 'Kontrak Aktif', s.kontrakAktif, 'perisai', 't-green') + kartuK('Kontrak Akan Habis', 'Habis &le; 30 Hari', s.habis30, 'clock', 't-orange', tag('Perlu Perhatian', 'med')) +
+        kartuK('Kontrak Habis', 'Kontrak Habis', nHabis, 'awas', 't-pink', tag('Perlu Diperpanjang', 'high')) + kartuK('Tanpa Kontrak', 'Tidak Ada Kontrak', nTanpa, 'file', 't-ungu', tag('Perlu Dibuat', 'abu')) +
+        '<a class="card stat-d stat-k" href="#/resign"><div class="row nw between"><span class="l">Pengajuan Resign</span><span class="tile s t-pink">' + ik('door', 's') + '</span></div><div class="n">' + s.resign + '</div></a></div>';
       h += '<div class="seg mt2" style="max-width:420px"><button data-tabk="karyawan" class="' + (st.tab !== 'kontrak' ? 'on' : '') + '">Data Karyawan</button><button data-tabk="kontrak" class="' + (st.tab === 'kontrak' ? 'on' : '') + '">Kontrak & Komponen Gaji</button></div>';
       h += '<div class="card mt"><div id="tblK"></div></div><button class="btn o besar mt hanya-m" data-kontrak>' + ik('pdf', 's') + ' Buat Kontrak PDF</button>';
       ctx.el.innerHTML = h;
       ctx.on('click', '[data-tabk]', function (e, b) { st.tab = b.getAttribute('data-tabk'); Router.tampilkan(true); });
+      ctx.on('click', '[data-fk]', function (e, b) { var fk = b.getAttribute('data-fk'); st.chip = st.chip === fk ? '' : fk; st.tab = 'karyawan'; st.hal = 1; st.gulir = !!st.chip; Router.tampilkan(true); });
+      ctx.on('click', '[data-bk]', function (e, b) { e.stopPropagation(); formKontrak(b.getAttribute('data-bk')); });
+      ctx.on('click', '.chip', function () { setTimeout(function () { ctx.el.querySelectorAll('[data-fk]').forEach(function (b) { b.classList.toggle('on', !!st.chip && b.getAttribute('data-fk') === st.chip); }); }, 0); });
       ctx.on('click', '[data-tambah]', function () { formKaryawan(); });
       ctx.on('click', '[data-kontrak]', function () { formKontrak(); });
       if (st.tab === 'kontrak') {   // v1.4: daftar kontrak beserta paket gajinya
@@ -138,20 +158,33 @@ Router.daftar('karyawan', {
       d.rows.forEach(function (r) { r.lokasiNama = r.penempatan ? r.penempatan.Lokasi : ''; r.kontrakAkhir = r.kontrak ? r.kontrak.TanggalAkhir || '9999' : ''; r.kontrakStatus = r.kontrak ? r.kontrak.status : ''; });
       Tabel(ctx.el.querySelector('#tblK'), {
         baris: d.rows, state: st, cari: ['Nama', 'NIK', 'Jabatan', 'Divisi', 'lokasiNama'], phCari: 'Cari nama, NIK, atau lokasi…',
-        chips: { opsi: d.divisi.concat(['Proyek', 'Standby', 'Kontrak Akan Habis', 'Nonaktif']), cocok: function (r, c) { if (c === 'Nonaktif') return !r.Aktif; return r.Divisi === c || (r.penempatan && r.penempatan.Status === c) || (c === 'Kontrak Akan Habis' && r.kontrak && r.kontrak.status === 'Akan Habis'); } },
+        chips: { opsi: d.divisi.concat(['Proyek', 'Standby', 'Kontrak Aktif', 'Kontrak Akan Habis', 'Kontrak Habis', 'Tanpa Kontrak', 'Nonaktif']), cocok: function (r, c) {
+          if (c === 'Nonaktif') return !r.Aktif;
+          var ks = r.kontrak ? r.kontrak.status : '';
+          if (c === 'Kontrak Aktif') return r.Aktif && (ks === 'Aktif' || ks === 'Akan Habis');
+          if (c === 'Kontrak Akan Habis') return r.Aktif && ks === 'Akan Habis';
+          if (c === 'Kontrak Habis') return r.Aktif && (ks === 'Habis' || ks === 'Diakhiri');
+          if (c === 'Tanpa Kontrak') return r.Aktif && !r.kontrak;
+          return r.Divisi === c || (r.penempatan && r.penempatan.Status === c); } },
         kolom: [
           { k: 'Nama', label: 'Karyawan', render: function (r) { return '<div class="row nw"><span class="av xs">' + inisial(r.Nama) + '</span><div><b>' + esc(r.Nama) + '</b><small>NIK: ' + esc(r.NIK) + '</small></div></div>'; } },
           { k: 'Jabatan', label: 'Jabatan & Divisi', render: function (r) { return esc(r.Jabatan) + '<small>' + esc(r.Divisi) + '</small>'; } },
           { k: 'lokasiNama', label: 'Penempatan', render: function (r) { return r.penempatan ? '<div class="row nw">' + tag(r.penempatan.Status, r.penempatan.Status === 'Proyek' ? 'ungu' : 'abu') + '<span>' + esc(r.penempatan.Lokasi) + '</span></div>' : '<span class="muted">Belum ditempatkan</span>'; } },
-          { k: 'kontrakAkhir', label: 'Kontrak Berakhir', render: function (r) { return r.kontrak ? (r.kontrak.TanggalAkhir ? tglP(r.kontrak.TanggalAkhir, 1) : 'Tetap') : '-'; } },
-          { k: 'kontrakStatus', label: 'Status', render: function (r) { return r.kontrak ? tag(r.kontrak.status === 'Akan Habis' ? 'Akan Habis' : r.kontrak.status === 'Habis' ? 'Habis' : 'Aktif') : tag('Tanpa kontrak', 'abu'); } },
-          { k: 'aksi', label: 'Aksi', sort: false, r: true, render: function (r) { return '<div class="row nw" style="justify-content:flex-end"><button class="btn sm soft" data-det="' + r.id + '">Lihat Detail</button>' + (r.kontrak && r.kontrak.id ? '<button class="btn ik sm o" data-kt="' + r.kontrak.id + '" aria-label="Unduh kontrak">' + ik('download', 's') + '</button>' : '') + '</div>'; } }
+          { k: 'kontrakAkhir', label: 'Kontrak Berakhir', render: function (r) { return r.kontrak ? (r.kontrak.TanggalAkhir ? tglP(r.kontrak.TanggalAkhir, 1) + sisaKontrak(r.kontrak) : 'Tetap') : '<span class="muted">-</span>'; } },
+          { k: 'kontrakStatus', label: 'Status', render: function (r) { return tagKontrak(r); } },
+          { k: 'aksi', label: 'Aksi', sort: false, r: true, render: function (r) { return '<div class="row nw" style="justify-content:flex-end">' + (perluKontrak(r) ? '<button class="btn sm p" data-bk="' + r.id + '">' + ik('pdf', 's') + ' Buat Kontrak</button>' : '') + '<button class="btn sm soft" data-det="' + r.id + '">Lihat Detail</button>' + (r.kontrak && r.kontrak.id ? '<button class="btn ik sm o" data-kt="' + r.kontrak.id + '" aria-label="Unduh kontrak">' + ik('download', 's') + '</button>' : '') + '</div>'; } }
         ],
-        kartu: function (r) { return '<div class="top"><span class="av xs">' + inisial(r.Nama) + '</span><div class="tx"><b>' + esc(r.Nama) + '</b><small>' + esc(r.Jabatan) + ' · ' + esc(r.Divisi) + '</small></div>' + (r.kontrak ? tag(r.kontrak.status) : '') + '</div><div class="kv"><span>Penempatan</span><span>' + (r.penempatan ? esc(r.penempatan.Lokasi) + ' · ' + r.penempatan.Status : '-') + '</span></div><div class="kv"><span>Kontrak berakhir</span><span>' + (r.kontrak ? (r.kontrak.TanggalAkhir ? tglP(r.kontrak.TanggalAkhir, 1) : 'Tetap') : '-') + '</span></div>'; },
+        kartu: function (r) { return '<div class="top"><span class="av xs">' + inisial(r.Nama) + '</span><div class="tx"><b>' + esc(r.Nama) + '</b><small>' + esc(r.Jabatan) + ' · ' + esc(r.Divisi) + '</small></div>' + tagKontrak(r) + '</div><div class="kv"><span>Penempatan</span><span>' + (r.penempatan ? esc(r.penempatan.Lokasi) + ' · ' + r.penempatan.Status : '-') + '</span></div><div class="kv"><span>Kontrak berakhir</span><span>' + (r.kontrak ? (r.kontrak.TanggalAkhir ? tglP(r.kontrak.TanggalAkhir, 1) + sisaKontrak(r.kontrak) : 'Tetap') : '-') + '</span></div>' +
+          (perluKontrak(r) ? '<button class="btn sm p blok" data-bk="' + r.id + '" style="margin-top:10px">' + ik('pdf', 's') + ' Buat Kontrak</button>' : ''); },
         klik: function (r) { detailKaryawan(r.id); }
       });
       ctx.on('click', '[data-det]', function (e, b) { detailKaryawan(b.getAttribute('data-det')); });
       ctx.on('click', '[data-kt]', function (e, b) { unduhDok('kontrak', b.getAttribute('data-kt'), b); });
+      setTimeout(function () {   // v1.5.3: chip aktif terlihat di baris chip; setelah kartu ditekan, gulir ke daftar
+        var on = ctx.el.querySelector('#tblK .chip.on'), c = on && on.parentElement;
+        if (c && c.scrollWidth > c.clientWidth) c.scrollLeft = Math.max(0, on.getBoundingClientRect().left - c.getBoundingClientRect().left + c.scrollLeft - c.clientWidth / 2 + on.clientWidth / 2);
+        if (st.gulir) { st.gulir = false; var t = ctx.el.querySelector('#tblK'); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      }, 80);
     });
   }
 });
