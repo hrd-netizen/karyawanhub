@@ -268,3 +268,20 @@ CC.harian = function () {
   db.all('Karyawan').forEach(function (k) { if (k.Aktif !== false && k.TanggalKeluar && k.TanggalKeluar < hari) db.update('Karyawan', k.id, { Aktif: false }); });
   return kirim;
 };
+
+/* ---------- v1.5.2: Segarkan data dari Airtable (admin) ----------
+ * Membuang semua cache server (tabel & respons) lalu membaca ulang tabel utama, sehingga data yang diubah langsung di
+ * Airtable langsung terlihat. Sekaligus melaporkan baris tanpa kolom id (tidak bisa dibuka aplikasi). Tidak mengubah data. */
+CC.SEGARKAN_TABEL = [['Karyawan', 'karyawan', 'Nama'], ['Lokasi_Proyek', 'lokasi', 'Nama'], ['Kontrak', 'kontrak', 'Nomor']];
+CC.A['sistem.segarkan'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx) {
+    if (CC.env.segarkanCache) CC.env.segarkanCache();
+    var ringkas = CC.SEGARKAN_TABEL.map(function (t) {
+      var rows = CC.env.db.all(t[0]), kosong = rows.filter(function (r) { return !String(r.id || '').trim(); });
+      return { tabel: t[0], label: t[1], jumlah: rows.length - kosong.length, tanpaId: kosong.length, contoh: kosong.slice(0, 8).map(function (r) { return String(r[t[2]] || r.NIK || '(tanpa nama)'); }) };
+    });
+    CC.audit(ctx, 'sistem.segarkan', 'Sistem', '', ringkas.map(function (x) { return x.tabel + ' ' + x.jumlah + (x.tanpaId ? ' (+' + x.tanpaId + ' tanpa id)' : ''); }).join(', '));
+    return { waktu: CC.waktu(CC.env.now()), tabel: ringkas };
+  }
+});

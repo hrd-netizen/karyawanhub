@@ -14,7 +14,7 @@ var Shell = {
       b.menu.filter(function (m) { return m.id !== 'profil'; }).map(function (m) { return '<a href="#/' + m.id + '" data-nav="' + m.id + '">' + ik(m.ikon) + '<span>' + esc(m.label) + '</span>' + (m.id === 'tugas' ? '<span class="cnt" data-badge hidden></span>' : m.id === 'pengaturan' ? '<span class="cnt" data-badge-oto hidden title="Akun belum diatur otorisasinya"></span>' : '') + '</a>'; }).join('') +
       '</nav><a class="me" href="#/profil"><span class="av s">' + esc(inisial(me.nama)) + '</span><div><b>' + esc(me.nama) + '</b><small>' + esc(me.peranLabel) + '</small></div></a></aside>' +
       '<main class="main"><div class="tb"><label class="search">' + ik('search', 's') + '<input type="search" id="cariGlobal" placeholder="Cari karyawan, NIK, atau menu…" aria-label="Pencarian"></label><span class="sp"></span>' +
-      '<button class="btn p" data-fab>' + ik('plus', 's') + ' Tambah</button><a class="ib" href="#/tugas" aria-label="Notifikasi">' + ik('bell') + '<span class="dot" data-badge-dot hidden></span></a><a class="av s" href="#/profil" title="Profil">' + esc(inisial(me.nama)) + '</a></div>' +
+      TOMBOL_SEGAR() + '<button class="btn p" data-fab>' + ik('plus', 's') + ' Tambah</button><a class="ib" href="#/tugas" aria-label="Notifikasi">' + ik('bell') + '<span class="dot" data-badge-dot hidden></span></a><a class="av s" href="#/profil" title="Profil">' + esc(inisial(me.nama)) + '</a></div>' +
       '<div id="isi"></div></main>' +
       '<nav class="bn" aria-label="Navigasi bawah">' + nav.map(function (id) {
         if (id === '+') return '<div class="fab-c"><button class="fab" data-fab aria-label="Aksi cepat">' + ik('plus') + '</button></div>';

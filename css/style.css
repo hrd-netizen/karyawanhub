@@ -338,3 +338,10 @@ table.harian .tag { padding: 1px 8px; font-size: 11px; }
 .kop-isi i { display: block; height: 2px; background: #e3e3e3; border-radius: 1px; }
 .kop-isi i:nth-child(2n) { width: 70%; }
 .g2 > .card + .card, .g3 > .card + .card, .g4 > .card + .card { margin-top: 0; }   /* kartu dalam grid sejajar */
+
+/* v1.5.2: tombol Segarkan data dari Airtable */
+.segar-box { display: flex; gap: 14px; align-items: center; justify-content: space-between; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); }
+.segar-box .btn { flex: none; }
+@media (max-width: 520px) { .segar-box { flex-direction: column; align-items: stretch; } }
+[data-segar].sibuk svg { animation: putar 0.9s linear infinite; }
+@keyframes putar { to { transform: rotate(360deg); } }

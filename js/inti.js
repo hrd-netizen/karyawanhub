@@ -4,7 +4,7 @@
  * ===================================================================== */
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL || /TEMPEL|XXXX|^\s*$/.test(CFG.GAS_API_URL);
-var VERSI_APP = '1.5.1';
+var VERSI_APP = '1.5.2';
 
 /* ---------- utilitas ---------- */
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -424,6 +424,22 @@ var KAPITAL = {
 document.addEventListener('input', function (e) { if (!e.isComposing) KAPITAL.terap(e.target); }, true);
 document.addEventListener('compositionend', function (e) { KAPITAL.terap(e.target); }, true);
 document.addEventListener('change', function (e) { KAPITAL.terap(e.target, true); }, true);   // keluar dari kolom: singkatan → huruf besar
+/* v1.5.2: Segarkan data dari Airtable (admin): server membuang cache lalu membaca ulang; layar dimuat ulang dari data baru */
+function segarkanData(btn) {
+  if (btn && btn.classList.contains('sibuk')) return;
+  if (btn) btn.classList.add('sibuk');
+  return T('sistem.segarkan', {}, { batasMs: 120000 }).then(function (r) {
+    if (btn) btn.classList.remove('sibuk');
+    Data.hapusSemua(); Router.tampilkan(true);
+    var t = (r && r.tabel) || [], kar = t.filter(function (x) { return x.tabel === 'Karyawan'; })[0], masalah = t.filter(function (x) { return x.tanpaId; });
+    if (!masalah.length) return toast('Data disegarkan dari Airtable' + (kar ? ' · ' + kar.jumlah + ' karyawan' : ''), 'ok');
+    Lembar.buka({ judul: 'Data disegarkan, ada baris tanpa id', isi: '<p class="muted" style="margin:0 0 10px">Baris berikut diisi langsung di Airtable tanpa kolom <b>id</b>, sehingga belum bisa dibuka di aplikasi. Isi kolom <b>id</b> di Airtable (untuk karyawan: <code>KRY-</code> + NIK, mis. <code>KRY-240201003</code>), lalu tekan Segarkan lagi.</p>' +
+      masalah.map(function (x) { return '<div class="kv"><span class="k">' + esc(x.label.charAt(0).toUpperCase() + x.label.slice(1)) + '</span><span class="v">' + x.tanpaId + ' baris: ' + esc(x.contoh.join(', ')) + (x.tanpaId > x.contoh.length ? ', …' : '') + '</span></div>'; }).join(''),
+      tombol: [{ label: 'Tutup', kelas: 'p' }] });
+  }, function (e) { if (btn) btn.classList.remove('sibuk'); gagal(e); });
+}
+var TOMBOL_SEGAR = function (kelas) { return Sesi.peran() === 'admin' && Sesi.punya('pengaturan') ? '<button class="' + (kelas || 'ib') + '" type="button" data-segar aria-label="Segarkan data dari Airtable" title="Segarkan data dari Airtable">' + ik('refresh') + '</button>' : ''; };
+document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-segar]'); if (b) { e.preventDefault(); segarkanData(b); } });
 function cetakHTML(html) {
   var f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
