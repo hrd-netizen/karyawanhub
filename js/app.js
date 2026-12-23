@@ -8,6 +8,7 @@ var Shell = {
     var b = Sesi.boot, me = b.me, nav = this.NAV_BAWAH[me.peran] || this.NAV_BAWAH.karyawan;
     var ikonMenu = {}; b.menu.forEach(function (m) { ikonMenu[m.id] = m.ikon; });
     document.getElementById('app').innerHTML =
+      (me.peran === 'admin' && versiCss() !== VERSI_APP ? '<div class="banner-demo" role="alert" style="background:var(--high-bg,#FEE4E2);color:var(--high,#B42318)">Tampilan belum lengkap: berkas <b>css/style.css</b> di GitHub masih versi lama' + (versiCss() ? ' (v' + esc(versiCss()) + ')' : '') + ', aplikasi v' + VERSI_APP + '. Unggah css/style.css dari paket, git push, lalu tekan Ctrl+Shift+R.</div>' : '') +
       (DEMO ? '<div class="banner-demo">Mode demo — data contoh tersimpan di browser ini. Isi GAS_API_URL di js/config.js untuk memakai server Anda.</div>' : '') +
       '<div class="offline" id="offline" hidden>' + ik('tak', 'xs') + ' Anda sedang offline. Absensi bisa disimpan dan dikirim otomatis saat online.</div>' +
       '<aside class="sb" aria-label="Menu utama"><div class="logo"><span class="lg">' + ik('users') + '</span><div><b>KaryawanHub</b><small>HRIS & Payroll</small></div></div><nav>' +

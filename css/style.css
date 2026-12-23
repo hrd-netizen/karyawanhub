@@ -11,6 +11,7 @@
   --font: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --sb: 264px; --bn: 72px; color-scheme: light;
 }
+:root { --versi-css: "1.5.4"; }   /* diisi alat/build.sh = versi aplikasi */
 [data-tema="gelap"] {
   --bg: #11131F; --surface: #1A1D2E; --surface-2: #22263A; --border: #2C3048; --text: #EEF0FA; --muted: #A2A7BD; --muted-2: #8086A0;
   --primary-soft: #2A2B5A; --primary-ink: #C1C1FF; --high-bg: #3B1A1A; --high: #FCA5A5; --med-bg: #3A2A12; --med: #FCD34D; --low-bg: #12301E; --low: #86EFAC;
@@ -345,3 +346,17 @@ table.harian .tag { padding: 1px 8px; font-size: 11px; }
 @media (max-width: 520px) { .segar-box { flex-direction: column; align-items: stretch; } }
 [data-segar].sibuk svg { animation: putar 0.9s linear infinite; }
 @keyframes putar { to { transform: rotate(360deg); } }
+
+/* v1.5.3: kartu ringkasan status kontrak (bisa diklik untuk menyaring) */
+.g6k { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 700px) { .g6k { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; } }
+.g6k > .card + .card { margin-top: 0; }
+.stat-k { display: block; text-align: left; font: inherit; color: inherit; cursor: pointer; border: 1.5px solid transparent; width: 100%; text-decoration: none; transition: border-color .15s, transform .15s, box-shadow .15s; -webkit-tap-highlight-color: transparent; }
+.stat-k:hover { border-color: color-mix(in srgb, var(--primary) 35%, transparent); }
+.stat-k:active { transform: translateY(1px); }
+.stat-k.on { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
+.stat-k .ke { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--primary-ink); }
+/* teks status memakai token tema: lolos kontras AA dan ikut mode gelap */
+small.merah { color: var(--high); } small.oranye { color: var(--med); }
+.btn.blok { width: 100%; justify-content: center; }
+.kv small.merah, .kv small.oranye, td small.merah, td small.oranye { display: block; font-size: 12px; margin-top: 2px; }
