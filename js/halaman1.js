@@ -331,11 +331,11 @@ function kartuSlip(s, admin) {
   var h = '<div class="row nw" style="gap:14px"><span class="av s" style="width:56px;height:56px;font-size:18px">' + esc(inisial(s.Nama)) + '</span><div class="grow"><b style="font-size:17px">' + esc(s.Nama) + ' - ' + esc(s.Jabatan) + '</b><div class="muted kecil">Periode ' + namaPeriode(s.PeriodeID) + (s.Revisi ? ' · Revisi ' + s.Revisi : '')+ '</div></div>' + tag(s.status || (s.FileID ? 'Terkunci' : 'Validasi')) + '</div><div style="border-top:1px solid var(--border);margin:14px 0 4px"></div>';
   var kv = function (k, sub, v, kelas, tg2) { return '<div class="kv"><span class="k">' + k + (tg2 ? ' ' + tg2 : '') + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="v ' + (kelas || '') + '">' + v + '</span></div>'; };
   var sg = r.segmen || {}, ketG = function (seg, hari, tarif) { return seg && seg.length > 1 ? seg.map(function (x) { return x[1] + ' hari × ' + rp(x[0]) + ' ÷ ' + pb; }).join(' + ') : hari + ' hari × ' + rp(tarif) + ' ÷ ' + pb; };
-  if (s.HariProyek) h += kv('Gaji Proyek', ketG(sg.proyek, s.HariProyek, tg.proyek), rp(s.GajiProyek), '', tag('Proyek', 'ungu'));
-  if (s.HariStandby) h += kv('Gaji Standby', ketG(sg.standby, s.HariStandby, tg.standby), rp(s.GajiStandby), '', tag('Standby', 'abu'));
+  if (s.HariProyek && s.GajiProyek) h += kv('Gaji Proyek', ketG(sg.proyek, s.HariProyek, tg.proyek), rp(s.GajiProyek), '', tag('Proyek', 'ungu'));
+  if (s.HariStandby && s.GajiStandby) h += kv('Gaji Standby', ketG(sg.standby, s.HariStandby, tg.standby), rp(s.GajiStandby), '', tag('Standby', 'abu'));
   if (!s.HariProyek && !s.HariStandby && s.GajiPokok) h += kv('Gaji', '', rp(s.GajiPokok));
   (r.tunjangan || []).forEach(function (t) { if (!t.total) return; h += kv(esc(t.nama), t.prorata ? t.prorata.hari + ' dari ' + t.prorata.pembagi + ' hari × ' + rp(t.nominal) : t.basis === 'Bulanan' || t.basis === 'Sekali' ? t.basis : t.qty + ' hari × ' + rp(t.nominal), rp(t.total)); });
-  lok.forEach(function (l) { if (!l.total) return; h += kv('Uang Makan ' + l.status, esc(l.lokasi) + ' · ' + l.hari + ' hari × ' + (l.tarif === 'campuran' ? 'tarif campuran' : rp(l.tarif)), rp(l.total)); });
+  lok.forEach(function (l) { if (!l.total) return; h += kv('Uang Makan ' + l.status, esc(l.lokasi) + ' · ' + l.hari + ' hari × ' + (l.tarif === 'campuran' ? 'tarif campuran' : rp(l.tarif)) + (l.khusus ? ' (tarif khusus)' : ''), rp(l.total)); });
   if (s.Lembur) h += kv('Upah Lembur', s.JamLembur + ' jam', rp(s.Lembur));
   /* potongan: tiap baris punya keterangan; baris bernilai 0 tidak tampil */
   var pot = r.potongan;

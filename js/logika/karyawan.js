@@ -9,14 +9,25 @@ CC.penempatanPada = function (kid, tgl) {
   cocok.sort(function (a, b) { return String(b.TanggalMulai).localeCompare(String(a.TanggalMulai)); });
   return cocok[0] || null;
 };
-/* Tarif uang makan: cocokkan lokasi + status + masa berlaku; cadangan = tarif umum (LokasiID kosong) */
-CC.tarifPada = function (lokasiId, status, tgl) {
+/* Tarif uang makan: status + masa berlaku, lalu urutan (v1.5.5):
+ * 1) khusus karyawan di lokasi itu  2) khusus karyawan semua lokasi  3) tarif lokasi  4) tarif umum (LokasiID kosong).
+ * Hasil { nominal, khusus } atau null bila belum diatur. Tanpa kid = hanya tarif lokasi/umum (seperti sebelum v1.5.5). */
+CC.tarifInfo = function (lokasiId, status, tgl, kid) {
   var semua = CC.env.db.all('Tarif_Uang_Makan').filter(function (t) { return t.Status === status && CC.dalamRentang(tgl, t.BerlakuMulai, t.BerlakuSampai); });
-  var spesifik = semua.filter(function (t) { return t.LokasiID === lokasiId; });
-  var pilih = (spesifik.length ? spesifik : semua.filter(function (t) { return !t.LokasiID; }));
-  pilih.sort(function (a, b) { return String(b.BerlakuMulai).localeCompare(String(a.BerlakuMulai)); });
-  return pilih[0] ? CC.angka(pilih[0].Nominal) : null;
+  var lok = lokasiId || '', tingkat = [
+    function (t) { return !!kid && t.KaryawanID === kid && (t.LokasiID || '') === lok && !!lok; },
+    function (t) { return !!kid && t.KaryawanID === kid && !t.LokasiID; },
+    function (t) { return !t.KaryawanID && (t.LokasiID || '') === lok && !!lok; },
+    function (t) { return !t.KaryawanID && !t.LokasiID; }];
+  for (var i = 0; i < tingkat.length; i++) {
+    var pilih = semua.filter(tingkat[i]);
+    if (!pilih.length) continue;
+    pilih.sort(function (a, b) { return String(b.BerlakuMulai).localeCompare(String(a.BerlakuMulai)); });
+    return { nominal: CC.angka(pilih[0].Nominal), khusus: i < 2 };
+  }
+  return null;
 };
+CC.tarifPada = function (lokasiId, status, tgl, kid) { var x = CC.tarifInfo(lokasiId, status, tgl, kid); return x ? x.nominal : null; };
 CC.statusKontrak = function (k) {
   if (!k) return 'Tidak ada';
   if (k.Status === 'Diakhiri') return 'Diakhiri';
@@ -76,6 +87,9 @@ CC.A['karyawan.detail'] = ({
     r.riwayatKontrak = db.all('Kontrak').filter(function (x) { return x.KaryawanID === id; }).sort(function (a, b) { return String(b.TanggalMulai).localeCompare(String(a.TanggalMulai)); })
       .map(function (x) { return { id: x.id, Nomor: x.Nomor, Jenis: x.Jenis, TanggalMulai: x.TanggalMulai, TanggalAkhir: x.TanggalAkhir, status: CC.statusKontrak(x), FileID: x.FileID || '', ttd: !!x.FileTTD }; });
     r.sisaCuti = CC.sisaCuti(id, CC.tgl().slice(0, 4));
+    if (ctx.u.peran === 'admin' || id === ctx.u.kid) r.tarifKhusus = db.all('Tarif_Uang_Makan').filter(function (t) { return t.KaryawanID === id && (!t.BerlakuSampai || t.BerlakuSampai >= CC.tgl()); })
+      .sort(function (a, b) { return String(a.BerlakuMulai).localeCompare(String(b.BerlakuMulai)); })
+      .map(function (t) { var l = db.get('Lokasi_Proyek', t.LokasiID); return { Lokasi: l ? l.Nama : 'Semua lokasi', Status: t.Status, Nominal: CC.angka(t.Nominal), BerlakuMulai: t.BerlakuMulai || '', BerlakuSampai: t.BerlakuSampai || '' }; });
     if (ctx.u.peran === 'admin') r.akun = db.all('Pengguna').filter(function (a) { return a.KaryawanID === id; }).map(function (a) { return { id: a.id, Email: a.Email, Peran: a.Peran, Aktif: a.Aktif !== false }; })[0] || null;
     /* v1.4: tunjangan berulang aktif, perubahan gaji terjadwal, BPJS & dokumen (admin atau diri sendiri) */
     if (ctx.u.peran === 'admin' || id === ctx.u.kid) {
@@ -201,7 +215,7 @@ CC.A['lokasi.list'] = ({
     var nama = function (id) { var l = db.get('Lokasi_Proyek', id); return l ? l.Nama : (id ? '-' : 'Semua lokasi (umum)'); };
     return {
       lokasi: lok,
-      tarif: db.all('Tarif_Uang_Makan').map(function (t) { return { id: t.id, LokasiID: t.LokasiID || '', Lokasi: nama(t.LokasiID), Status: t.Status, Nominal: CC.angka(t.Nominal), BerlakuMulai: t.BerlakuMulai || '', BerlakuSampai: t.BerlakuSampai || '' }; }),
+      tarif: db.all('Tarif_Uang_Makan').map(function (t) { var k = t.KaryawanID ? db.get('Karyawan', t.KaryawanID) : null; return { id: t.id, LokasiID: t.LokasiID || '', Lokasi: nama(t.LokasiID), Status: t.Status, Nominal: CC.angka(t.Nominal), BerlakuMulai: t.BerlakuMulai || '', BerlakuSampai: t.BerlakuSampai || '', KaryawanID: t.KaryawanID || '', Karyawan: t.KaryawanID ? (k ? k.Nama : t.KaryawanID) : '' }; }),
       penempatan: aktif.map(function (k) { var p = CC.penempatanPada(k.id, hari); return { KaryawanID: k.id, Nama: k.Nama, Jabatan: k.Jabatan, Divisi: k.Divisi, id: p ? p.id : '', LokasiID: p ? p.LokasiID : '', Lokasi: p ? nama(p.LokasiID) : 'Belum ditempatkan', Status: p ? p.Status : '', TanggalMulai: p ? p.TanggalMulai : '', WajibSelfie: p ? p.WajibSelfie !== false : true, Shift: p ? String(p.Shift || '1') : '', JamShift: p ? (function (j) { return j.JamMasuk + '–' + j.JamPulang; })(CC.jamShift(db.get('Lokasi_Proyek', p.LokasiID), p.Shift)) : '' }; })
     };
   }
@@ -234,14 +248,17 @@ CC.A['tarif.simpan'] = ({
     CC.wajib(p, ['Status', 'Nominal', 'BerlakuMulai']);
     var d = { LokasiID: CC.teks(p.LokasiID), Status: p.Status === 'Standby' ? 'Standby' : 'Proyek', Nominal: CC.angka(p.Nominal), BerlakuMulai: p.BerlakuMulai, BerlakuSampai: p.BerlakuSampai || '' };
     if (d.Nominal <= 0) throw CC.galat('VALIDATION', 'Nominal harus lebih dari 0.', { Nominal: 'Isi nominal' });
-    var db = CC.env.db;
+    var db = CC.env.db, kid = CC.teks(p.KaryawanID), kar = kid ? db.get('Karyawan', kid) : null, lama = p.id ? db.get('Tarif_Uang_Makan', p.id) : null, peringatan = '';
+    if (kid && !kar) throw CC.galat('VALIDATION', 'Karyawan tidak ditemukan.', { KaryawanID: 'Pilih karyawan' });
+    if (kid || (lama && lama.KaryawanID)) d.KaryawanID = kid;   // v1.5.5: tarif khusus karyawan (kolom hanya dikirim bila dipakai)
+    if (kar && !(d.Status === 'Proyek' ? kar.DapatUMProyek === true : kar.DapatUMStandby === true))
+      peringatan = kar.Nama + ' belum dicentang "Berhak uang makan saat ' + d.Status.toLowerCase() + '". Tarif khusus ini baru dibayar setelah centang itu aktif (Karyawan → Ubah).';
     if (p.id) {
-      var lama = db.get('Tarif_Uang_Makan', p.id);
       if (lama && CC.periodeTerkunci(String(lama.BerlakuMulai).slice(0, 7))) throw CC.galat('CONFLICT', 'Tarif ini sudah dipakai payroll terkunci. Isi "Berlaku sampai" lalu buat tarif baru.');
       db.update('Tarif_Uang_Makan', p.id, d);
     } else { d.id = CC.id('TRF'); db.insert('Tarif_Uang_Makan', [d]); p.id = d.id; }
     CC.audit(ctx, 'simpan_tarif', 'Tarif_Uang_Makan', p.id, d);
-    return { id: p.id };
+    return { id: p.id, peringatan: peringatan };
   }
 });
 

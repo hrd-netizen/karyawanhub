@@ -64,10 +64,10 @@ CC.hitungSlip = function (k, ym, data) {
   var harian = [], rinci = {}, catatan = [], c = { proyek: 0, standby: 0, hadir: 0, alfa: 0, belum: 0 }, gajiProyek = 0, gajiStandby = 0, umP = 0, umS = 0, menitTelat = 0, jumlahJenis = {};
   var tambahUM = function (lokasiId, status, t) {
     if (!hakUM[status]) return 0;
-    var tarif = CC.tarifPada(lokasiId, status, t);
-    if (tarif === null) { catatan.push(t + ': tarif uang makan ' + status + ' belum diatur'); return 0; }
-    var key = lokasiId + '|' + status, r = rinci[key] = rinci[key] || { lokasi: lokNama(lokasiId), status: status, hari: 0, tarif: tarif, total: 0 };
-    r.hari++; r.total += tarif; if (tarif !== r.tarif) r.tarif = 'campuran';
+    var info = CC.tarifInfo(lokasiId, status, t, k.id);   // v1.5.5: tarif khusus karyawan didahulukan
+    if (info === null) { catatan.push(t + ': tarif uang makan ' + status + ' belum diatur'); return 0; }
+    var tarif = info.nominal, key = lokasiId + '|' + status, r = rinci[key] = rinci[key] || { lokasi: lokNama(lokasiId), status: status, hari: 0, tarif: tarif, total: 0 };
+    r.hari++; r.total += tarif; if (tarif !== r.tarif) r.tarif = 'campuran'; if (info.khusus) r.khusus = true;
     if (status === 'Proyek') umP += tarif; else umS += tarif;
     return tarif;
   };
@@ -212,7 +212,7 @@ CC.A['payroll.periode'] = ({
     var ym = p.periode || CC.periode(), db = CC.env.db, per = db.get('Payroll_Periode', ym), lalu = db.get('Payroll_Periode', CC.periodeSebelum(ym));
     var rows = CC.slipBulan(ym).map(CC.barisSlip).sort(function (a, b) { return String(a.Nama).localeCompare(String(b.Nama)); });
     var anomali = []; try { anomali = JSON.parse(per && per.Anomali || '[]'); } catch (e) { }
-    var tarifP = db.all('Tarif_Uang_Makan').filter(function (t) { return t.Status === 'Proyek' && !t.LokasiID; })[0], tarifS = db.all('Tarif_Uang_Makan').filter(function (t) { return t.Status === 'Standby' && !t.LokasiID; })[0];
+    var tarifP = db.all('Tarif_Uang_Makan').filter(function (t) { return t.Status === 'Proyek' && !t.LokasiID && !t.KaryawanID; })[0], tarifS = db.all('Tarif_Uang_Makan').filter(function (t) { return t.Status === 'Standby' && !t.LokasiID && !t.KaryawanID; })[0];
     return {
       periode: ym, nama: CC.namaPeriode(ym), status: per ? per.Status : 'Belum dihitung', revisi: per ? CC.angka(per.Revisi) : 0, dikunci: per ? (per.DikunciOleh ? per.DikunciOleh + ' · ' + per.DikunciPada : '') : '',
       total: per ? CC.angka(per.TotalBiaya) : 0, totalLalu: lalu ? CC.angka(lalu.TotalBiaya) : 0, umProyek: per ? CC.angka(per.UangMakanProyek) : 0, umStandby: per ? CC.angka(per.UangMakanStandby) : 0,

@@ -37,7 +37,7 @@ CC.htmlSlip = function (s) {
   if (s.HariStandby && CC.angka(s.GajiStandby)) pend += item('Gaji standby', ketG(sg.standby, s.HariStandby, tg.standby), s.GajiStandby);
   if (!s.HariProyek && !s.HariStandby && CC.angka(s.GajiPokok)) pend += item('Gaji', '', s.GajiPokok);
   (r.tunjangan || []).forEach(function (t) { if (!CC.angka(t.total)) return; pend += item(E(t.nama), t.prorata ? t.prorata.hari + ' dari ' + t.prorata.pembagi + ' hari × ' + Rp(t.nominal) : t.basis !== 'Bulanan' && t.basis !== 'Sekali' ? t.qty + ' hari × ' + Rp(t.nominal) : '', t.total); });
-  (r.lokasi || []).forEach(function (l) { if (!CC.angka(l.total)) return; pend += item('Uang makan ' + E(String(l.status).toLowerCase()), E(l.lokasi) + ' · ' + l.hari + ' hari × ' + (l.tarif === 'campuran' ? 'tarif campuran' : Rp(l.tarif)), l.total); });
+  (r.lokasi || []).forEach(function (l) { if (!CC.angka(l.total)) return; pend += item('Uang makan ' + E(String(l.status).toLowerCase()), E(l.lokasi) + ' · ' + l.hari + ' hari × ' + (l.tarif === 'campuran' ? 'tarif campuran' : Rp(l.tarif)) + (l.khusus ? ' (tarif khusus)' : ''), l.total); });
   if (CC.angka(s.Lembur)) pend += item('Upah lembur', s.JamLembur + ' jam', s.Lembur);
   var potRinci = r.potongan;
   if (!potRinci) {   // slip lama (sebelum v1.2): susun dari kolom
