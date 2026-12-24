@@ -16,7 +16,8 @@ CC.ringkasPribadi = function (kid) {
     if (a && CC.STATUS_HADIR[a.Status]) streak++; else if (CC.hariKerja(t)) break;
     t = CC.tambahHari(t, -1);
   }
-  var hi = map[hari], pen = CC.infoPenempatan(CC.penempatanPada(kid, hari));
+  var hi = CC.absenShiftKini(kid, hari, CC.jam(CC.env.now())), tglShift = hi ? hi.Tanggal : hari;   // v1.5.5: termasuk shift malam kemarin
+  var pen = CC.infoPenempatan(CC.penempatanPada(kid, tglShift));
   return {
     hadirBulanIni: hadir, hariKerjaBulanIni: CC.hitungHariKerja(ym + '-01', hari), streak: streak, sisaCuti: CC.sisaCuti(kid, hari.slice(0, 4)).sisa,
     absenHariIni: hi ? { JamMasuk: hi.JamMasuk || '', JamPulang: hi.JamPulang || '', Status: hi.Status } : null, penempatan: pen,
@@ -220,9 +221,9 @@ CC.A['laporan.data'] = ({
         baris: db.all('Pengajuan').filter(function (x) { return (!c || c[x.KaryawanID]) && (x.Periode === ym || String(x.TanggalMulai).slice(0, 7) === ym); }).map(function (x) { var r = CC.barisPengajuan(x, u); return r; }),
         filter: ['Jenis', 'Status'] };
     }
-    return { kolom: [{ k: 'Tanggal', label: 'Tanggal' }, { k: 'Nama', label: 'Nama' }, { k: 'Divisi', label: 'Divisi' }, { k: 'Lokasi', label: 'Lokasi' }, { k: 'StatusPenempatan', label: 'Proyek/Standby' }, { k: 'JamMasuk', label: 'Masuk' }, { k: 'JamPulang', label: 'Pulang' }, { k: 'Status', label: 'Status' }, { k: 'MenitTerlambat', label: 'Telat (mnt)', angka: 1 }, { k: 'Anomali', label: 'Anomali' }],
-      baris: CC.absensiBulan(ym).filter(function (a) { return !c || c[a.KaryawanID]; }).map(function (a) { var k = db.get('Karyawan', a.KaryawanID) || {}; return { Tanggal: a.Tanggal, Nama: k.Nama || '-', Divisi: k.Divisi || '', Lokasi: lok(a.LokasiID), StatusPenempatan: a.StatusPenempatan || '', JamMasuk: a.JamMasuk || '', JamPulang: a.JamPulang || '', Status: a.Status, MenitTerlambat: CC.angka(a.MenitTerlambat), Anomali: a.Anomali || '' }; }).sort(function (a, b) { return String(b.Tanggal).localeCompare(String(a.Tanggal)); }),
-      filter: ['Divisi', 'Lokasi', 'StatusPenempatan', 'Status'] };
+    return { kolom: [{ k: 'Tanggal', label: 'Tanggal' }, { k: 'Nama', label: 'Nama' }, { k: 'Divisi', label: 'Divisi' }, { k: 'Lokasi', label: 'Lokasi' }, { k: 'StatusPenempatan', label: 'Proyek/Standby' }, { k: 'Shift', label: 'Shift' }, { k: 'JamMasuk', label: 'Masuk' }, { k: 'JamPulang', label: 'Pulang' }, { k: 'Status', label: 'Status' }, { k: 'MenitTerlambat', label: 'Telat (mnt)', angka: 1 }, { k: 'Anomali', label: 'Anomali' }],
+      baris: CC.absensiBulan(ym).filter(function (a) { return !c || c[a.KaryawanID]; }).map(function (a) { var k = db.get('Karyawan', a.KaryawanID) || {}; return { Tanggal: a.Tanggal, Nama: k.Nama || '-', Divisi: k.Divisi || '', Lokasi: lok(a.LokasiID), StatusPenempatan: a.StatusPenempatan || '', Shift: CC.shiftAbsen(a).NamaShift, JamMasuk: a.JamMasuk || '', JamPulang: a.JamPulang || '', Status: a.Status, MenitTerlambat: CC.angka(a.MenitTerlambat), Anomali: a.Anomali || '' }; }).sort(function (a, b) { return String(b.Tanggal).localeCompare(String(a.Tanggal)); }),
+      filter: ['Divisi', 'Lokasi', 'StatusPenempatan', 'Shift', 'Status'] };
   }
 });
 

@@ -5,7 +5,7 @@
  * ===================================================================== */
 var CC = CC || {};
 CC.A = CC.A || {};
-CC.VERSI = '1.5.4';
+CC.VERSI = '1.5.5';
 
 CC.PERAN = { admin: 'Admin HRD / Payroll', atasan: 'Atasan / Supervisor', karyawan: 'Karyawan', manajemen: 'Manajemen' };
 CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];
@@ -16,10 +16,10 @@ CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];
 CC.SKEMA = {
   Karyawan: 'id NIK Nama Email:e NoHP Jabatan Divisi AtasanID StatusKerja TanggalMasuk:d TanggalKeluar:d GajiPokok:n GajiProyek:n GajiStandby:n DapatUMProyek:b DapatUMStandby:b TunjanganTetap:n KuotaCuti:n Bank NoRekening Alamat:l Aktif:b NoKTP TempatLahir TanggalLahir:d JenisKelamin Agama',
   Kontrak: 'id KaryawanID Nomor Jenis TanggalMulai:d TanggalAkhir:d GajiPokok:n GajiProyek:n GajiStandby:n Status FileID Dibuat Berkas:a TanggalSurat:d Jabatan POH FileTTD Komponen:l',
-  Lokasi_Proyek: 'id Nama Jenis Alamat:l Lat:n Lng:n Radius:n JamMasuk JamPulang Aktif:b',
+  Lokasi_Proyek: 'id Nama Jenis Alamat:l Lat:n Lng:n Radius:n JamMasuk JamPulang Aktif:b JamMasuk2 JamPulang2',
   Tarif_Uang_Makan: 'id LokasiID Status Nominal:n BerlakuMulai:d BerlakuSampai:d',
-  Penempatan_Karyawan: 'id KaryawanID LokasiID Status TanggalMulai:d TanggalSelesai:d WajibSelfie:b',
-  Absensi: 'id KaryawanID Tanggal:d Periode JamMasuk JamPulang LatMasuk:n LngMasuk:n JarakMasuk:n AkurasiMasuk:n LatPulang:n LngPulang:n JarakPulang:n FotoMasuk FotoPulang Status MenitTerlambat:n MenitPulangCepat:n LokasiID StatusPenempatan Anomali Ditinjau:b Catatan:l Berkas:a',
+  Penempatan_Karyawan: 'id KaryawanID LokasiID Status TanggalMulai:d TanggalSelesai:d WajibSelfie:b Shift',
+  Absensi: 'id KaryawanID Tanggal:d Periode JamMasuk JamPulang LatMasuk:n LngMasuk:n JarakMasuk:n AkurasiMasuk:n LatPulang:n LngPulang:n JarakPulang:n FotoMasuk FotoPulang Status MenitTerlambat:n MenitPulangCepat:n LokasiID StatusPenempatan Anomali Ditinjau:b Catatan:l Berkas:a Shift',
   Pengajuan: 'id KaryawanID Jenis LokasiID TanggalMulai:d TanggalSelesai:d Durasi:n Alasan:l LampiranID Prioritas Status ApproverAtasan ApproverHRD Catatan:l Periode Dibuat Berkas:a',
   Komponen_Gaji: 'id KaryawanID Jenis Nama Basis Nominal:n Periode Berulang:b BerlakuMulai:d BerlakuSampai:d',
   Riwayat_Gaji: 'id KaryawanID BerlakuMulai:d GajiProyek:n GajiStandby:n Alasan NoSK Catatan:l KontrakID Dibuat Oleh',

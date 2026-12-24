@@ -4,7 +4,7 @@
  * ===================================================================== */
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL || /TEMPEL|XXXX|^\s*$/.test(CFG.GAS_API_URL);
-var VERSI_APP = '1.5.4';
+var VERSI_APP = '1.5.5';
 /* v1.5.4: versi css/style.css yang benar-benar termuat ('' = CSS lama sebelum v1.5.4) */
 function versiCss() { try { return getComputedStyle(document.documentElement).getPropertyValue('--versi-css').replace(/["'\s]/g, ''); } catch (e) { return VERSI_APP; } }
 
@@ -266,7 +266,7 @@ var Form = {
       return '<label class="fld" data-k="' + f.k + '"><span>' + esc(f.label) + wajib + '</span>' + inp + (f.bantuan ? '<small>' + f.bantuan + '</small>' : '') + '<em class="err" hidden></em></label>';
     };
     fields.forEach(function (f) {
-      if (f.judul) { if (buf.length) { baris.push('<div class="g2">' + buf.join('') + '</div>'); buf = []; } baris.push('<div class="tebal" style="margin-top:6px">' + esc(f.judul) + '</div>'); return; }
+      if (f.judul) { if (buf.length) { baris.push('<div class="g2">' + buf.join('') + '</div>'); buf = []; } baris.push('<div class="tebal" style="margin-top:6px">' + esc(f.judul) + '</div>' + (f.ket ? '<p class="muted kecil" style="margin:2px 0 4px">' + esc(f.ket) + '</p>' : '')); return; }
       if (f.penuh || f.type === 'textarea' || f.type === 'checkbox') { if (buf.length) { baris.push('<div class="g2">' + buf.join('') + (buf.length === 1 ? '<span></span>' : '') + '</div>'); buf = []; } baris.push(f1(f)); }
       else { buf.push(f1(f)); if (buf.length === 2) { baris.push('<div class="g2">' + buf.join('') + '</div>'); buf = []; } }
     });

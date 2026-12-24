@@ -39,7 +39,7 @@ CC.ringkasKaryawan = function (k) {
     GajiPokok: CC.angka(k.GajiPokok), GajiProyek: CC.gajiStatus(k, 'Proyek'), GajiStandby: CC.gajiStatus(k, 'Standby'), DapatUMProyek: k.DapatUMProyek === true, DapatUMStandby: k.DapatUMStandby === true, TunjanganTetap: CC.angka(k.TunjanganTetap), KuotaCuti: k.KuotaCuti === '' || k.KuotaCuti == null ? CC.setAngka('KUOTA_CUTI_DEFAULT') : CC.angka(k.KuotaCuti),
     Bank: k.Bank || '', NoRekening: k.NoRekening || '', Alamat: k.Alamat || '',
     NoKTP: k.NoKTP || '', TempatLahir: k.TempatLahir || '', TanggalLahir: k.TanggalLahir || '', JenisKelamin: k.JenisKelamin || '', Agama: k.Agama || '',
-    penempatan: pen ? { id: pen.id, Status: pen.Status, LokasiID: pen.LokasiID, Lokasi: lok ? lok.Nama : '-', WajibSelfie: pen.WajibSelfie !== false } : null,
+    penempatan: pen ? { id: pen.id, Status: pen.Status, LokasiID: pen.LokasiID, Lokasi: lok ? lok.Nama : '-', WajibSelfie: pen.WajibSelfie !== false, Shift: String(pen.Shift || '1') } : null,
     kontrak: kon ? { id: kon.id, Nomor: kon.Nomor, Jenis: kon.Jenis, TanggalAkhir: kon.TanggalAkhir, status: CC.statusKontrak(kon), FileID: kon.FileID || '' } : null
   };
 };
@@ -72,7 +72,7 @@ CC.A['karyawan.detail'] = ({
     var r = CC.ringkasKaryawan(k);
     if (ctx.u.peran !== 'admin' && id !== ctx.u.kid) { delete r.GajiPokok; delete r.GajiProyek; delete r.GajiStandby; delete r.NoRekening; delete r.Bank; delete r.TunjanganTetap; delete r.NoKTP; delete r.TanggalLahir; delete r.TempatLahir; delete r.Agama; delete r.Alamat; }
     r.riwayatPenempatan = db.all('Penempatan_Karyawan').filter(function (x) { return x.KaryawanID === id; }).sort(function (a, b) { return String(b.TanggalMulai).localeCompare(String(a.TanggalMulai)); })
-      .map(function (x) { var l = db.get('Lokasi_Proyek', x.LokasiID); return { id: x.id, Status: x.Status, Lokasi: l ? l.Nama : '-', TanggalMulai: x.TanggalMulai, TanggalSelesai: x.TanggalSelesai || '', WajibSelfie: x.WajibSelfie !== false }; });
+      .map(function (x) { var l = db.get('Lokasi_Proyek', x.LokasiID), js = CC.jamShift(l, x.Shift); return { id: x.id, Status: x.Status, Lokasi: l ? l.Nama : '-', TanggalMulai: x.TanggalMulai, TanggalSelesai: x.TanggalSelesai || '', WajibSelfie: x.WajibSelfie !== false, Shift: js.Shift, NamaShift: js.NamaShift, JamShift: js.JamMasuk + '–' + js.JamPulang }; });
     r.riwayatKontrak = db.all('Kontrak').filter(function (x) { return x.KaryawanID === id; }).sort(function (a, b) { return String(b.TanggalMulai).localeCompare(String(a.TanggalMulai)); })
       .map(function (x) { return { id: x.id, Nomor: x.Nomor, Jenis: x.Jenis, TanggalMulai: x.TanggalMulai, TanggalAkhir: x.TanggalAkhir, status: CC.statusKontrak(x), FileID: x.FileID || '', ttd: !!x.FileTTD }; });
     r.sisaCuti = CC.sisaCuti(id, CC.tgl().slice(0, 4));
@@ -124,7 +124,7 @@ CC.A['karyawan.simpan'] = ({
       var basis = c.Jenis === 'Tunjangan' ? (CC.BASIS.indexOf(c.Basis) > -1 ? c.Basis : 'Bulanan') : '', sekali = basis === 'Sekali';
       db.insert('Komponen_Gaji', [{ id: CC.id('KMP'), KaryawanID: p.id, Jenis: c.Jenis, Nama: CC.teks(c.Nama, 100), Basis: basis, Nominal: Math.abs(CC.angka(c.Nominal)), Periode: sekali ? (c.Periode || CC.periode()) : '', Berulang: !sekali, BerlakuMulai: '', BerlakuSampai: '' }]);
     });
-    if (p.LokasiID) CC.tempatkan(p.id, p.LokasiID, p.StatusPenempatan || 'Proyek', p.TanggalPenempatan || d.TanggalMasuk, p.WajibSelfie !== false && p.WajibSelfie !== 'false');
+    if (p.LokasiID) CC.tempatkan(p.id, p.LokasiID, p.StatusPenempatan || 'Proyek', p.TanggalPenempatan || d.TanggalMasuk, p.WajibSelfie !== false && p.WajibSelfie !== 'false', p.Shift);
     CC.audit(ctx, baru ? 'tambah_karyawan' : 'ubah_karyawan', 'Karyawan', p.id, d);
     return { id: p.id, NIK: d.NIK, komponen: komponen.length, sandiSementara: sandi, akunEmail: sandi ? d.Email : '' };
   }
@@ -142,12 +142,13 @@ CC.A['karyawan.nonaktif'] = ({
 });
 
 /* ---------- Penempatan ---------- */
-CC.tempatkan = function (kid, lokasiId, status, mulai, wajibSelfie) {
-  var db = CC.env.db;
-  if (!db.get('Lokasi_Proyek', lokasiId)) throw CC.galat('VALIDATION', 'Lokasi tidak ditemukan.', { LokasiID: 'Pilih lokasi' });
+CC.tempatkan = function (kid, lokasiId, status, mulai, wajibSelfie, shift) {
+  var db = CC.env.db, lok = db.get('Lokasi_Proyek', lokasiId);
+  if (!lok) throw CC.galat('VALIDATION', 'Lokasi tidak ditemukan.', { LokasiID: 'Pilih lokasi' });
+  shift = CC.cekShift(lok, shift);
   if (status !== 'Proyek' && status !== 'Standby') throw CC.galat('VALIDATION', 'Status harus Proyek atau Standby.');
   var lama = CC.penempatanPada(kid, mulai);
-  if (lama && lama.LokasiID === lokasiId && lama.Status === status && (lama.WajibSelfie !== false) === wajibSelfie) return lama.id;
+  if (lama && lama.LokasiID === lokasiId && lama.Status === status && (lama.WajibSelfie !== false) === wajibSelfie && String(lama.Shift || '1') === shift) return lama.id;
   /* tutup penempatan yang masih terbuka sejak sebelum `mulai`; riwayat lama tidak diubah isinya */
   db.all('Penempatan_Karyawan').forEach(function (x) {
     if (x.KaryawanID !== kid) return;
@@ -155,9 +156,18 @@ CC.tempatkan = function (kid, lokasiId, status, mulai, wajibSelfie) {
     if (x.TanggalMulai < mulai && (!x.TanggalSelesai || x.TanggalSelesai >= mulai)) db.update('Penempatan_Karyawan', x.id, { TanggalSelesai: CC.tambahHari(mulai, -1) });
   });
   var id = CC.id('PNM');
-  db.insert('Penempatan_Karyawan', [{ id: id, KaryawanID: kid, LokasiID: lokasiId, Status: status, TanggalMulai: mulai, TanggalSelesai: '', WajibSelfie: !!wajibSelfie }]);
+  var rec = { id: id, KaryawanID: kid, LokasiID: lokasiId, Status: status, TanggalMulai: mulai, TanggalSelesai: '', WajibSelfie: !!wajibSelfie };
+  if (shift === '2') rec.Shift = '2';   // kolom Shift hanya dikirim bila dipakai
+  db.insert('Penempatan_Karyawan', [rec]);
   return id;
 };
+/* v1.5.5: shift '1' / '2'; Shift 2 hanya boleh bila lokasi punya jam Shift 2 */
+CC.cekShift = function (lok, shift) {
+  var s = String(shift || '1') === '2' ? '2' : '1';
+  if (s === '2' && !CC.adaShift2(lok)) throw CC.galat('VALIDATION', 'Lokasi ' + ((lok && lok.Nama) || '') + ' belum punya jam Shift 2. Isi dulu di menu Lokasi.', { Shift: 'Lokasi tanpa Shift 2' });
+  return s;
+};
+CC.JAM_VALID = /^([01]\d|2[0-3]):[0-5]\d$/;
 CC.A['penempatan.simpan'] = ({
   roles: ['admin'], tulis: true,
   fn: function (ctx, p) {
@@ -167,10 +177,12 @@ CC.A['penempatan.simpan'] = ({
       var x = db.get('Penempatan_Karyawan', p.id); if (!x) throw CC.galat('NOT_FOUND', 'Penempatan tidak ditemukan.');
       var kunci = CC.periodeTerkunci(String(x.TanggalMulai).slice(0, 7));
       if (kunci) throw CC.galat('CONFLICT', 'Penempatan ini sudah dipakai payroll terkunci. Buat penempatan baru.');
-      db.update('Penempatan_Karyawan', p.id, { LokasiID: p.LokasiID, Status: p.Status, TanggalMulai: p.TanggalMulai, TanggalSelesai: p.TanggalSelesai || '', WajibSelfie: p.WajibSelfie !== false && p.WajibSelfie !== 'false' });
+      var ub = { LokasiID: p.LokasiID, Status: p.Status, TanggalMulai: p.TanggalMulai, TanggalSelesai: p.TanggalSelesai || '', WajibSelfie: p.WajibSelfie !== false && p.WajibSelfie !== 'false' };
+      var sh = CC.cekShift(db.get('Lokasi_Proyek', p.LokasiID) || {}, p.Shift); if (sh === '2' || x.Shift) ub.Shift = sh;
+      db.update('Penempatan_Karyawan', p.id, ub);
       CC.audit(ctx, 'ubah_penempatan', 'Penempatan_Karyawan', p.id, p); return { id: p.id };
     }
-    var id = CC.tempatkan(p.KaryawanID, p.LokasiID, p.Status, p.TanggalMulai, p.WajibSelfie !== false && p.WajibSelfie !== 'false');
+    var id = CC.tempatkan(p.KaryawanID, p.LokasiID, p.Status, p.TanggalMulai, p.WajibSelfie !== false && p.WajibSelfie !== 'false', p.Shift);
     CC.audit(ctx, 'penempatan', 'Penempatan_Karyawan', id, p);
     return { id: id };
   }
@@ -183,14 +195,14 @@ CC.A['lokasi.list'] = ({
     var db = CC.env.db, hari = CC.tgl(), aktif = CC.karyawanAktif();
     var lok = db.all('Lokasi_Proyek').map(function (l) {
       var n = aktif.filter(function (k) { var p = CC.penempatanPada(k.id, hari); return p && p.LokasiID === l.id; }).length;
-      return { id: l.id, Nama: l.Nama, Jenis: l.Jenis, Alamat: l.Alamat, Lat: CC.angka(l.Lat), Lng: CC.angka(l.Lng), Radius: CC.angka(l.Radius) || 100, JamMasuk: l.JamMasuk || '08:00', JamPulang: l.JamPulang || '17:00', Aktif: l.Aktif !== false, jumlah: n, tarifProyek: CC.tarifPada(l.id, 'Proyek', hari), tarifStandby: CC.tarifPada(l.id, 'Standby', hari) };
+      return { id: l.id, Nama: l.Nama, Jenis: l.Jenis, Alamat: l.Alamat, Lat: CC.angka(l.Lat), Lng: CC.angka(l.Lng), Radius: CC.angka(l.Radius) || 100, JamMasuk: l.JamMasuk || '08:00', JamPulang: l.JamPulang || '17:00', JamMasuk2: l.JamMasuk2 || '', JamPulang2: l.JamPulang2 || '', Aktif: l.Aktif !== false, jumlah: n, tarifProyek: CC.tarifPada(l.id, 'Proyek', hari), tarifStandby: CC.tarifPada(l.id, 'Standby', hari) };
     });
     if (ctx.u.peran !== 'admin') return { lokasi: lok };
     var nama = function (id) { var l = db.get('Lokasi_Proyek', id); return l ? l.Nama : (id ? '-' : 'Semua lokasi (umum)'); };
     return {
       lokasi: lok,
       tarif: db.all('Tarif_Uang_Makan').map(function (t) { return { id: t.id, LokasiID: t.LokasiID || '', Lokasi: nama(t.LokasiID), Status: t.Status, Nominal: CC.angka(t.Nominal), BerlakuMulai: t.BerlakuMulai || '', BerlakuSampai: t.BerlakuSampai || '' }; }),
-      penempatan: aktif.map(function (k) { var p = CC.penempatanPada(k.id, hari); return { KaryawanID: k.id, Nama: k.Nama, Jabatan: k.Jabatan, Divisi: k.Divisi, id: p ? p.id : '', LokasiID: p ? p.LokasiID : '', Lokasi: p ? nama(p.LokasiID) : 'Belum ditempatkan', Status: p ? p.Status : '', TanggalMulai: p ? p.TanggalMulai : '', WajibSelfie: p ? p.WajibSelfie !== false : true }; })
+      penempatan: aktif.map(function (k) { var p = CC.penempatanPada(k.id, hari); return { KaryawanID: k.id, Nama: k.Nama, Jabatan: k.Jabatan, Divisi: k.Divisi, id: p ? p.id : '', LokasiID: p ? p.LokasiID : '', Lokasi: p ? nama(p.LokasiID) : 'Belum ditempatkan', Status: p ? p.Status : '', TanggalMulai: p ? p.TanggalMulai : '', WajibSelfie: p ? p.WajibSelfie !== false : true, Shift: p ? String(p.Shift || '1') : '', JamShift: p ? (function (j) { return j.JamMasuk + '–' + j.JamPulang; })(CC.jamShift(db.get('Lokasi_Proyek', p.LokasiID), p.Shift)) : '' }; })
     };
   }
 });
@@ -201,7 +213,16 @@ CC.A['lokasi.simpan'] = ({
     var lat = CC.angka(p.Lat), lng = CC.angka(p.Lng);
     if (Math.abs(lat) > 90 || Math.abs(lng) > 180 || (!lat && !lng)) throw CC.galat('VALIDATION', 'Koordinat tidak valid.', { Lat: 'Periksa koordinat' });
     var d = { Nama: CC.teks(p.Nama, 100), Jenis: p.Jenis === 'Standby' ? 'Standby' : 'Proyek', Alamat: CC.teks(p.Alamat, 500), Lat: lat, Lng: lng, Radius: Math.max(20, CC.angka(p.Radius) || 100), JamMasuk: CC.teks(p.JamMasuk) || '08:00', JamPulang: CC.teks(p.JamPulang) || '17:00', Aktif: p.Aktif !== false && p.Aktif !== 'false' };
-    var db = CC.env.db;
+    var db = CC.env.db, lama = p.id ? db.get('Lokasi_Proyek', p.id) : null, m2 = CC.teks(p.JamMasuk2), p2 = CC.teks(p.JamPulang2);
+    [['JamMasuk', d.JamMasuk], ['JamPulang', d.JamPulang], ['JamMasuk2', m2], ['JamPulang2', p2]].forEach(function (x) { if (x[1] && !CC.JAM_VALID.test(x[1])) { var e = {}; e[x[0]] = 'Format jam HH:MM'; throw CC.galat('VALIDATION', 'Format jam tidak valid (HH:MM).', e); } });
+    if (!!m2 !== !!p2) throw CC.galat('VALIDATION', 'Isi jam masuk dan jam pulang Shift 2, atau kosongkan keduanya.', m2 ? { JamPulang2: 'Isi jam pulang' } : { JamMasuk2: 'Isi jam masuk' });
+    if (d.JamMasuk === d.JamPulang) throw CC.galat('VALIDATION', 'Jam masuk dan jam pulang Shift 1 tidak boleh sama.', { JamPulang: 'Periksa jam' });
+    if (m2 && m2 === p2) throw CC.galat('VALIDATION', 'Jam masuk dan jam pulang Shift 2 tidak boleh sama.', { JamPulang2: 'Periksa jam' });
+    if (m2 || (lama && (lama.JamMasuk2 || lama.JamPulang2))) {   // kolom Shift 2 hanya dikirim bila dipakai
+      if (!m2 && lama && db.all('Penempatan_Karyawan').some(function (x) { return x.LokasiID === p.id && String(x.Shift) === '2' && (!x.TanggalSelesai || x.TanggalSelesai >= CC.tgl()); }))
+        throw CC.galat('CONFLICT', 'Masih ada karyawan di Shift 2 lokasi ini. Pindahkan dulu ke Shift 1 lewat Penempatan.', { JamMasuk2: 'Masih dipakai' });
+      d.JamMasuk2 = m2; d.JamPulang2 = p2;
+    }
     if (p.id) db.update('Lokasi_Proyek', p.id, d); else { d.id = CC.id('LOK'); db.insert('Lokasi_Proyek', [d]); p.id = d.id; }
     CC.audit(ctx, 'simpan_lokasi', 'Lokasi_Proyek', p.id, d);
     return { id: p.id };
