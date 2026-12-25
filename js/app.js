@@ -11,7 +11,7 @@ var Shell = {
       (me.peran === 'admin' && versiCss() !== VERSI_APP ? '<div class="banner-demo" role="alert" style="background:var(--high-bg,#FEE4E2);color:var(--high,#B42318)">Tampilan belum lengkap: berkas <b>css/style.css</b> di GitHub masih versi lama' + (versiCss() ? ' (v' + esc(versiCss()) + ')' : '') + ', aplikasi v' + VERSI_APP + '. Unggah css/style.css dari paket, git push, lalu tekan Ctrl+Shift+R.</div>' : '') +
       (DEMO ? '<div class="banner-demo">Mode demo — data contoh tersimpan di browser ini. Isi GAS_API_URL di js/config.js untuk memakai server Anda.</div>' : '') +
       '<div class="offline" id="offline" hidden>' + ik('tak', 'xs') + ' Anda sedang offline. Absensi bisa disimpan dan dikirim otomatis saat online.</div>' +
-      '<aside class="sb" aria-label="Menu utama"><div class="logo"><span class="lg">' + ik('users') + '</span><div><b>KaryawanHub</b><small>HRIS & Payroll</small></div></div><nav>' +
+      '<aside class="sb" aria-label="Menu utama"><div class="logo"><span class="lg lg-logo"><img src="./icons/logo-mca-ikon.png" alt="Logo PT. Mega Corindo Asia" width="240" height="137"></span><div><b>PT. Mega Corindo Asia</b><small>HRIS & Payroll</small></div></div><nav>' +
       b.menu.filter(function (m) { return m.id !== 'profil'; }).map(function (m) { return '<a href="#/' + m.id + '" data-nav="' + m.id + '">' + ik(m.ikon) + '<span>' + esc(m.label) + '</span>' + (m.id === 'tugas' ? '<span class="cnt" data-badge hidden></span>' : m.id === 'pengaturan' ? '<span class="cnt" data-badge-oto hidden title="Akun belum diatur otorisasinya"></span>' : '') + '</a>'; }).join('') +
       '</nav><a class="me" href="#/profil"><span class="av s">' + esc(inisial(me.nama)) + '</span><div><b>' + esc(me.nama) + '</b><small>' + esc(me.peranLabel) + '</small></div></a></aside>' +
       '<main class="main"><div class="tb"><label class="search">' + ik('search', 's') + '<input type="search" id="cariGlobal" placeholder="Cari karyawan, NIK, atau menu…" aria-label="Pencarian"></label><span class="sp"></span>' +
@@ -87,7 +87,7 @@ var PWA = { prompt: null };
 window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); PWA.prompt = e; });
 function pasangAplikasi() {
   if (PWA.prompt) { PWA.prompt.prompt(); PWA.prompt.userChoice.then(function () { PWA.prompt = null; }); return; }
-  Lembar.buka({ judul: 'Pasang di HP', isi: '<p><b>Android (Chrome):</b> menu ⋮ → <b>Instal aplikasi</b> / <b>Tambahkan ke layar utama</b>.</p><p><b>iPhone (Safari):</b> tombol Bagikan → <b>Tambahkan ke Layar Utama</b>.</p><p class="muted kecil">Bila sudah terpasang, buka dari ikon KaryawanHub di layar HP.</p>' });
+  Lembar.buka({ judul: 'Pasang di HP', isi: '<p><b>Android (Chrome):</b> menu ⋮ → <b>Instal aplikasi</b> / <b>Tambahkan ke layar utama</b>.</p><p><b>iPhone (Safari):</b> tombol Bagikan → <b>Tambahkan ke Layar Utama</b>.</p><p class="muted kecil">Bila sudah terpasang, buka dari ikon <b>MCA HRIS</b> di layar HP.</p>' });
 }
 if ('serviceWorker' in navigator && location.protocol !== 'file:' && !DEMO_IFRAME()) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () { }); });
@@ -120,22 +120,29 @@ var App = {
   tampilMasuk: function (pesan) {
     API.hangatkan('masuk');   // bangunkan server selagi pengguna mengetik
     var app = document.getElementById('app');
-    app.innerHTML = '<div class="masuk"><div class="hero"><div class="row"><span class="lg">' + ik('grid', 'l') + '</span><span class="nm">KaryawanHub</span></div>' +
-      '<div class="ilus" aria-hidden="true"><div class="mini">' + ring(92, 44, 6) + '<div><b>Hadir 46 dari 50</b><br><span class="muted kecil">Kehadiran hari ini</span></div></div>' +
-      '<div class="mini"><span class="tile s t-green">' + ik('pin', 's') + '</span><div><b>Proyek MRT Fase 2</b><br><span class="muted kecil">18 m dari titik · Dalam radius</span></div></div>' +
-      '<div class="mini"><span class="tile s t-orange">' + ik('wallet', 's') + '</span><div><b>Payroll Desember</b><br><span class="muted kecil">Uang makan proyek & standby otomatis</span></div></div></div></div>' +
-      '<div class="isi"><h1>Absensi, Payroll &amp; SDM dalam <em>Satu Tempat</em></h1><p class="lead">Kelola kehadiran GPS, payroll proyek &amp; standby, serta pengajuan HR dalam satu genggaman.</p>' +
-      '<form class="fm" id="fMasuk" novalidate><label class="fld"><span>Email</span><input class="inp" type="email" name="email" autocomplete="username" placeholder="nama@perusahaan.co.id" required></label>' +
-      '<label class="fld"><span>Kata sandi</span><input class="inp" type="password" name="sandi" autocomplete="current-password" placeholder="••••••••" required></label>' +
+    /* v1.5.8: halaman masuk pilihan A — panel ungu dengan logo & nama perusahaan, kartu form */
+    var ingat = '', tidakIngat = false; try { ingat = localStorage.getItem('kh_email') || ''; tidakIngat = !!localStorage.getItem('kh_email_tidak'); } catch (e) { }
+    var terpasang = window.matchMedia && matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    app.innerHTML = '<div class="masuk"><div class="mk-atas"><div class="mk-merk"><img class="mk-logo" src="./icons/logo-mca-putih.png" alt="Logo PT. Mega Corindo Asia" width="360" height="212"><span class="mk-nama">PT. Mega Corindo Asia</span></div>' +
+      '<div class="mk-judul"><h1>Absensi, Payroll &amp; SDM dalam satu genggaman</h1><p>Absen selfie dengan GPS, lihat slip gaji, dan ajukan cuti dari HP Anda.</p></div></div>' +
+      '<div class="mk-bawah"><form class="mk-kartu fm" id="fMasuk" novalidate><div class="mk-kep"><h2>Masuk ke akun Anda</h2><p>Gunakan email &amp; kata sandi dari HRD.</p></div>' +
+      '<label class="fld"><span>Email</span><input class="inp" type="email" name="email" autocomplete="username" placeholder="nama@megacorindo.co.id" value="' + esc(ingat) + '" required></label>' +
+      '<div class="fld"><span><label for="mkSandi">Kata sandi</label></span><div class="mk-sandi"><input class="inp" id="mkSandi" type="password" name="sandi" autocomplete="current-password" placeholder="••••••••" required><button type="button" class="mk-mata" data-mata aria-label="Tampilkan kata sandi" aria-pressed="false">' + ik('mata') + '</button></div></div>' +
+      '<div class="mk-baris"><label class="mk-ingat"><input type="checkbox" name="ingat"' + (ingat || !tidakIngat ? ' checked' : '') + '> Ingat email</label><button type="button" class="mk-link" data-lupa>Lupa kata sandi?</button></div>' +
       '<p class="err merah kecil" id="errMasuk" ' + (pesan ? '' : 'hidden') + '>' + esc(pesan || '') + '</p>' +
-      '<button class="btn dark besar" type="submit">Masuk ' + ik('back', 's').replace('class="i s"', 'class="i s" style="transform:scaleX(-1)"') + '</button></form>' +
-      (DEMO ? '<p class="muted kecil" style="margin:18px 0 0">Mode demo — pilih akun contoh (sandi <b>demo1234</b>):</p><div class="demo-akun">' + Demo.AKUN.map(function (a, i) { return '<button type="button" data-d="' + i + '"><span class="av xs">' + inisial(a.nama) + '</span><span><b>' + esc(a.nama) + '</b><small>' + esc(a.label) + ' · ' + esc(a.email) + '</small></span></button>'; }).join('') + '</div>' :
-        '<p class="muted kecil" style="text-align:center;margin-top:18px">Lupa kata sandi? Hubungi Admin HRD untuk reset.</p>') + '</div></div>';
+      '<button class="btn dark besar" type="submit">Masuk ' + ik('back', 's').replace('class="i s"', 'class="i s" style="transform:scaleX(-1)"') + '</button>' +
+      (DEMO ? '<p class="muted kecil" style="margin:4px 0 0">Mode demo — pilih akun contoh (sandi <b>demo1234</b>):</p><div class="demo-akun">' + Demo.AKUN.map(function (a, i) { return '<button type="button" data-d="' + i + '"><span class="av xs">' + inisial(a.nama) + '</span><span><b>' + esc(a.nama) + '</b><small>' + esc(a.label) + ' · ' + esc(a.email) + '</small></span></button>'; }).join('') + '</div>' : '') +
+      '</form>' + (terpasang ? '' : '<button type="button" class="mk-pasang" data-pasang><span class="mk-ik">' + ik('install', 's') + '</span><span><b>Pasang di HP</b> · buka dari layar utama seperti aplikasi biasa.</span></button>') +
+      '<div class="mk-kaki"><span>Belum punya akun atau lupa sandi? <button type="button" class="mk-link" data-lupa>Hubungi HRD</button></span><span>HRIS &amp; Payroll · v' + VERSI_APP + '</span></div></div></div>';
+    var mata = app.querySelector('[data-mata]');
+    mata.onclick = function () { var i = document.getElementById('mkSandi'), lihat = i.type === 'password'; i.type = lihat ? 'text' : 'password'; mata.setAttribute('aria-pressed', String(lihat)); mata.setAttribute('aria-label', lihat ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'); mata.classList.toggle('on', lihat); i.focus(); };
+    app.querySelectorAll('[data-lupa]').forEach(function (b) { b.onclick = function () { Lembar.buka({ judul: 'Lupa kata sandi?', isi: '<p style="margin-top:0">Kata sandi hanya bisa direset oleh <b>Admin HRD</b>. Hubungi HRD, lalu sandi baru diberikan langsung kepada Anda.</p><p class="muted kecil" style="margin-bottom:0">Untuk Admin: Karyawan &amp; Kontrak → Lihat Detail → <b>Reset sandi</b>.</p>', tombol: [{ label: 'Mengerti', kelas: 'p' }] }); }; });
+    var pasang = app.querySelector('[data-pasang]'); if (pasang) pasang.onclick = pasangAplikasi;
     var f = document.getElementById('fMasuk');
     var kirim = function (email, sandi) {
       var b = f.querySelector('button[type=submit]'), er = document.getElementById('errMasuk');
       b.classList.add('sibuk'); er.hidden = true;
-      Sesi.masuk(email, sandi).then(function () { App.masukShell(); }, function (e) { b.classList.remove('sibuk'); er.textContent = e.message; er.hidden = false; });
+      Sesi.masuk(email, sandi).then(function () { try { if (f.ingat.checked) { localStorage.setItem('kh_email', email); localStorage.removeItem('kh_email_tidak'); } else { localStorage.removeItem('kh_email'); localStorage.setItem('kh_email_tidak', '1'); } } catch (x) { } App.masukShell(); }, function (e) { b.classList.remove('sibuk'); er.textContent = e.message; er.hidden = false; });
     };
     f.addEventListener('submit', function (e) { e.preventDefault(); kirim(f.email.value.trim(), f.sandi.value); });
     app.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { var a = Demo.AKUN[+b.getAttribute('data-d')]; f.email.value = a.email; f.sandi.value = 'demo1234'; kirim(a.email, 'demo1234'); }; });

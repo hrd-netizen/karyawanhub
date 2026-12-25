@@ -62,7 +62,7 @@ CC.A['absen.status'] = ({
       .map(function (a) { var l = db.get('Lokasi_Proyek', a.LokasiID); return { Tanggal: a.Tanggal, JamMasuk: a.JamMasuk || '', JamPulang: a.JamPulang || '', Status: a.Status, Lokasi: l ? l.Nama : '-', Anomali: a.Anomali || '' }; });
     var hi = CC.absenShiftKini(kid, hari, CC.jam(CC.env.now())), tglShift = hi ? hi.Tanggal : hari;
     return {
-      tanggal: hari, tanggalShift: tglShift, terblokir: !!CC.aksesTerblokir(k), bebasAbsen: !!(k && k.BebasAbsen === true), penempatan: CC.infoPenempatan(CC.penempatanPada(kid, tglShift)),
+      tanggal: hari, tanggalShift: tglShift, terblokir: !!CC.aksesTerblokir(k), bebasAbsen: !!(k && CC.bebasAbsenPada(k, hari)), penempatan: CC.infoPenempatan(CC.penempatanPada(kid, tglShift)),
       hariIni: hi ? { Tanggal: hi.Tanggal, JamMasuk: hi.JamMasuk || '', JamPulang: hi.JamPulang || '', Status: hi.Status, JarakMasuk: hi.JarakMasuk, Anomali: hi.Anomali || '', kemarin: tglShift !== hari } : null,
       pengajuan: (function () { var x = CC.pengajuanPada(kid, hari); return x ? x.Jenis : ''; })(),
       riwayat: riwayat, akurasiMaks: CC.setAngka('AKURASI_MAKS'), toleransi: CC.setAngka('TOLERANSI_TERLAMBAT')
@@ -140,13 +140,22 @@ CC.A['absen.kirim'] = ({
 });
 
 /* Status harian satu karyawan (dipakai monitoring & kalender) */
+/* v1.5.8: hari bebas absen = karyawan bebas absen (semua hari), atau hari berstatus Standby bila setelan STANDBY_BEBAS_ABSEN = ya */
+CC.standbyBebas = function () { return String(CC.set('STANDBY_BEBAS_ABSEN')).toLowerCase() !== 'tidak'; };
+CC.bebasAbsenPada = function (k, tgl, pen) {
+  if (!k) return false;
+  if (k.BebasAbsen === true) return true;
+  if (!CC.standbyBebas()) return false;
+  if (pen === undefined) pen = CC.penempatanPada(k.id, tgl);
+  return !!pen && pen.Status === 'Standby';
+};
 CC.statusHarian = function (k, tgl, absen, sekarang) {
   if (absen) return absen.Status === 'Ditolak' ? 'Alfa' : absen.Status;
   var aj = CC.pengajuanPada(k.id, tgl); if (aj) return aj.Jenis;
   if (k.TanggalMasuk && tgl < k.TanggalMasuk) return '-';
   if (k.TanggalKeluar && tgl > k.TanggalKeluar) return '-';
   var hari = CC.tgl(sekarang);
-  if (k.BebasAbsen === true) return tgl > hari ? '-' : 'Bebas Absen';   // v1.5.7: tidak wajib absen (setiap hari)
+  if (CC.bebasAbsenPada(k, tgl)) return tgl > hari ? '-' : 'Bebas Absen';   // v1.5.7: tidak wajib absen (setiap hari); v1.5.8: juga hari Standby
   if (!CC.hariKerja(tgl)) return 'Libur';
   if (tgl < hari) return 'Alfa';
   if (tgl > hari) return '-';

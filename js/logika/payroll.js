@@ -33,7 +33,9 @@ CC.karyawanPeriode = function (ym) {
  * - Uang makan (hanya bila karyawan berhak untuk status itu): hari hadir (absen) sesuai tarif lokasi;
  *   Cuti Standby = tarif lokasi penempatan; FPD = tarif proyek lokasi tujuan; cuti pulang/tahunan, sakit, izin, libur = 0.
  * - v1.5.7 Bebas absen (Karyawan.BebasAbsen): setiap hari (Senin–Minggu) tanpa catatan dianggap hadir → gaji penuh + uang makan (bila berhak);
- *   hari yang dicatat tidak masuk (Koreksi → Alfa / Ditolak) tetap digaji, hanya uang makan yang tidak dibayar; tanpa potongan terlambat. */
+ *   hari yang dicatat tidak masuk (Koreksi → Alfa / Ditolak) tetap digaji, hanya uang makan yang tidak dibayar; tanpa potongan terlambat.
+ * - v1.5.8 Hari berstatus Standby (penempatan) diperlakukan sama seperti bebas absen bila STANDBY_BEBAS_ABSEN = ya;
+ *   hari Proyek pada bulan yang sama tetap mengikuti aturan absensi karyawan (wajib absen). */
 /* ---------- Kasbon & cicilan (v1.2) ----------
  * Cicilan ke-j dipotong pada periode MulaiPeriode + (j−1) bulan. Cicilan terakhir = sisa pokok.
  * Dihitung murni dari periode (tanpa menyimpan "sudah dibayar"), jadi Hitung Ulang aman diulang. */
@@ -60,7 +62,7 @@ CC.hitungSlip = function (k, ym, data) {
   var pembagi = CC.pembagi(ym), absen = data.absensi[k.id] || {}, aj = data.pengajuan[k.id] || [];
   var gajiP = CC.gajiStatus(k, 'Proyek', selesai), gajiS = CC.gajiStatus(k, 'Standby', selesai);   // tarif di akhir periode (tampilan)
   var hariH = {}, hariP = {}, hariS = {}, segP = [], segS = [];   // v1.4: tanggal hadir/proyek/standby & segmen tarif
-  var hakUM = { Proyek: k.DapatUMProyek === true, Standby: k.DapatUMStandby === true }, bebas = k.BebasAbsen === true;
+  var hakUM = { Proyek: k.DapatUMProyek === true, Standby: k.DapatUMStandby === true }, bebas = k.BebasAbsen === true, standbyBebas = CC.standbyBebas();
   var toleransi = CC.setAngka('TOLERANSI_TERLAMBAT'), lokNama = function (id) { return (db.get('Lokasi_Proyek', id) || {}).Nama || '-'; };
   var izinPada = function (t) { return aj.filter(function (x) { return x.Jenis !== 'Lembur' && CC.dalamRentang(t, x.TanggalMulai, x.TanggalSelesai || x.TanggalMulai); })[0]; };
   var harian = [], rinci = {}, catatan = [], c = { proyek: 0, standby: 0, hadir: 0, alfa: 0, belum: 0, tidakMasuk: 0 }, gajiProyek = 0, gajiStandby = 0, umP = 0, umS = 0, menitTelat = 0, jumlahJenis = {};
@@ -77,6 +79,7 @@ CC.hitungSlip = function (k, ym, data) {
   while (t <= selesai && jaga++ < 40) {
     var a = absen[t], iz = izinPada(t), pen = a && a.StatusPenempatan ? { Status: a.StatusPenempatan, LokasiID: a.LokasiID } : CC.penempatanPada(k.id, t);
     var baris = { tgl: t, status: '', lokasi: '', gaji: 0, um: 0, ket: '' }, statusGaji = null, lokasiGaji = pen ? pen.LokasiID : '';
+    var bebasT = bebas || (standbyBebas && !!pen && pen.Status === 'Standby');   // v1.5.8: hari Standby bebas absen
     if (!pen && !(iz && iz.Jenis === 'FPD')) { baris.status = 'Tanpa penempatan'; catatan.push(t + ': tidak ada penempatan'); }
     else if (iz) {
       var jenis = CC.JENIS_LAMA[iz.Jenis] || iz.Jenis;
@@ -87,10 +90,10 @@ CC.hitungSlip = function (k, ym, data) {
       statusGaji = pen.Status; baris.status = pen.Status; c.hadir++; hariH[t] = 1;
       baris.um = tambahUM(pen.LokasiID, pen.Status, t);
       baris.ket = (a.JamMasuk || '') + (a.JamPulang ? '–' + a.JamPulang : '') + (a.Status === 'Terlambat' ? ' · telat ' + a.MenitTerlambat + ' mnt' : '');
-      if (a.Status === 'Terlambat' && !bebas) menitTelat += Math.max(0, CC.angka(a.MenitTerlambat) - toleransi);
-    } else if (bebas && a && (a.Status === 'Alfa' || a.Status === 'Ditolak')) {   // bebas absen, dicatat tidak masuk: gaji tetap, uang makan tidak
+      if (a.Status === 'Terlambat' && !bebasT) menitTelat += Math.max(0, CC.angka(a.MenitTerlambat) - toleransi);
+    } else if (bebasT && a && (a.Status === 'Alfa' || a.Status === 'Ditolak')) {   // bebas absen, dicatat tidak masuk: gaji tetap, uang makan tidak
       statusGaji = pen.Status; baris.status = 'Tidak masuk'; c.tidakMasuk++; baris.ket = 'Tanpa uang makan';
-    } else if (bebas && t < hari) {   // bebas absen: setiap hari (Senin–Minggu) tanpa catatan = hadir
+    } else if (bebasT && t < hari) {   // bebas absen: setiap hari (Senin–Minggu) tanpa catatan = hadir
       statusGaji = pen.Status; baris.status = pen.Status; c.hadir++; hariH[t] = 1;
       baris.um = tambahUM(pen.LokasiID, pen.Status, t);
     } else if ((a && a.Status === 'Ditolak') || (t < hari && CC.hariKerja(t))) {

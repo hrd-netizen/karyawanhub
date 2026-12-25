@@ -314,7 +314,7 @@ Router.daftar('profil', {
         '<button data-a="keluar" class="merah">' + ik('keluar') + 'Logout</button></div></div>';
       h += '<div class="hanya-m"><div class="sec-h"><h2>Semua Menu</h2></div><div class="menu">' + Sesi.boot.menu.filter(function (m) { return m.id !== 'profil'; }).map(function (m) { return '<a href="#/' + m.id + '">' + ik(m.ikon) + esc(m.label) + '<span class="v">' + ik('kanan', 's') + '</span></a>'; }).join('') + '</div></div>';
       h += '<div class="hanya-d"><div class="card"><div class="card-h"><h2>Tentang</h2></div><div class="kv"><span class="k">Versi aplikasi</span><span class="v">' + VERSI_APP + '</span></div><div class="kv"><span class="k">Server</span><span class="v">' + (DEMO ? 'Mode demo' : 'v' + esc(API.versiServer || '-') + ' · ' + API.lastMs + ' ms') + '</span></div><div class="kv"><span class="k">Perusahaan</span><span class="v">' + esc(Sesi.boot.setelan.NAMA_PERUSAHAAN) + '</span></div></div></div>';
-      h += '</div><p class="muted kecil" style="text-align:center;margin-top:20px">KaryawanHub v' + VERSI_APP + (DEMO ? ' · mode demo' : '') + '</p>';
+      h += '</div><p class="muted kecil" style="text-align:center;margin-top:20px">PT. Mega Corindo Asia · HRIS v' + VERSI_APP + (DEMO ? ' · mode demo' : '') + '</p>';
       ctx.el.innerHTML = h;
       ctx.on('click', '[data-a]', function (e, b) {
         var a = b.getAttribute('data-a');

@@ -165,12 +165,11 @@ CC.tempatkan = function (kid, lokasiId, status, mulai, wajibSelfie, shift) {
   if (status !== 'Proyek' && status !== 'Standby') throw CC.galat('VALIDATION', 'Status harus Proyek atau Standby.');
   var lama = CC.penempatanPada(kid, mulai);
   if (lama && lama.LokasiID === lokasiId && lama.Status === status && (lama.WajibSelfie !== false) === wajibSelfie && String(lama.Shift || '1') === shift) return lama.id;
-  /* tutup penempatan yang masih terbuka sejak sebelum `mulai`; riwayat lama tidak diubah isinya */
-  db.all('Penempatan_Karyawan').forEach(function (x) {
-    if (x.KaryawanID !== kid) return;
-    if (x.TanggalMulai >= mulai && !x.TanggalSelesai) throw CC.galat('CONFLICT', 'Sudah ada penempatan mulai ' + x.TanggalMulai + '. Ubah dari riwayat penempatan.');
-    if (x.TanggalMulai < mulai && (!x.TanggalSelesai || x.TanggalSelesai >= mulai)) db.update('Penempatan_Karyawan', x.id, { TanggalSelesai: CC.tambahHari(mulai, -1) });
-  });
+  /* tutup penempatan yang masih terbuka sejak sebelum `mulai`; riwayat lama tidak diubah isinya.
+     v1.5.8: periksa bentrok dulu, baru ubah, agar penolakan tidak meninggalkan penempatan lama yang sudah terpotong */
+  var milik = db.all('Penempatan_Karyawan').filter(function (x) { return x.KaryawanID === kid; });
+  milik.forEach(function (x) { if (x.TanggalMulai >= mulai && !x.TanggalSelesai) throw CC.galat('CONFLICT', 'Sudah ada penempatan mulai ' + x.TanggalMulai + '. Ubah dari riwayat penempatan.'); });
+  milik.forEach(function (x) { if (x.TanggalMulai < mulai && (!x.TanggalSelesai || x.TanggalSelesai >= mulai)) db.update('Penempatan_Karyawan', x.id, { TanggalSelesai: CC.tambahHari(mulai, -1) }); });
   var id = CC.id('PNM');
   var rec = { id: id, KaryawanID: kid, LokasiID: lokasiId, Status: status, TanggalMulai: mulai, TanggalSelesai: '', WajibSelfie: !!wajibSelfie };
   if (shift === '2') rec.Shift = '2';   // kolom Shift hanya dikirim bila dipakai
@@ -201,6 +200,32 @@ CC.A['penempatan.simpan'] = ({
     var id = CC.tempatkan(p.KaryawanID, p.LokasiID, p.Status, p.TanggalMulai, p.WajibSelfie !== false && p.WajibSelfie !== 'false', p.Shift);
     CC.audit(ctx, 'penempatan', 'Penempatan_Karyawan', id, p);
     return { id: id };
+  }
+});
+
+/* v1.5.8: pindah/tempatkan banyak karyawan sekaligus (mis. satu kru selesai proyek → Standby). Satu karyawan gagal tidak membatalkan yang lain. */
+CC.A['penempatan.massal'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) {
+    CC.wajib(p, ['LokasiID', 'Status', 'TanggalMulai']);
+    var ids = (p.KaryawanIDs || []).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+    if (!ids.length) throw CC.galat('VALIDATION', 'Pilih minimal satu karyawan.');
+    if (ids.length > 200) throw CC.galat('VALIDATION', 'Maksimal 200 karyawan sekali pindah.');
+    var db = CC.env.db, lok = db.get('Lokasi_Proyek', p.LokasiID);
+    if (!lok) throw CC.galat('VALIDATION', 'Lokasi tidak ditemukan.', { LokasiID: 'Pilih lokasi' });
+    CC.cekShift(lok, p.Shift);
+    if (CC.periodeTerkunci(String(p.TanggalMulai).slice(0, 7))) throw CC.galat('CONFLICT', 'Tanggal mulai jatuh di periode payroll yang sudah dikunci.', { TanggalMulai: 'Periode terkunci' });
+    var selfie = p.WajibSelfie !== false && p.WajibSelfie !== 'false', hasil = { dipindah: [], sama: [], gagal: [] };
+    ids.forEach(function (kid) {
+      var k = db.get('Karyawan', kid), nama = k ? k.Nama : kid;
+      if (!k) { hasil.gagal.push({ id: kid, Nama: kid, pesan: 'Karyawan tidak ditemukan' }); return; }
+      try {
+        var lama = CC.penempatanPada(kid, p.TanggalMulai), id = CC.tempatkan(kid, p.LokasiID, p.Status, p.TanggalMulai, selfie, p.Shift);
+        (lama && lama.id === id ? hasil.sama : hasil.dipindah).push({ id: kid, Nama: nama });
+      } catch (e) { hasil.gagal.push({ id: kid, Nama: nama, pesan: e.message || String(e) }); }
+    });
+    CC.audit(ctx, 'penempatan_massal', 'Penempatan_Karyawan', '', { LokasiID: p.LokasiID, Status: p.Status, TanggalMulai: p.TanggalMulai, Shift: p.Shift || '1', dipindah: hasil.dipindah.length, sama: hasil.sama.length, gagal: hasil.gagal.length });
+    return hasil;
   }
 });
 

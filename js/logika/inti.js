@@ -5,7 +5,7 @@
  * ===================================================================== */
 var CC = CC || {};
 CC.A = CC.A || {};
-CC.VERSI = '1.5.7';
+CC.VERSI = '1.5.8';
 
 CC.PERAN = { admin: 'Admin HRD / Payroll', atasan: 'Atasan / Supervisor', karyawan: 'Karyawan', manajemen: 'Manajemen' };
 CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];
@@ -92,6 +92,7 @@ CC.SET_DEFAULT = {
   HARI_KERJA: '1,2,3,4,5,6',          // 0=Minggu … 6=Sabtu
   LIBUR: '',                           // daftar yyyy-MM-dd dipisah koma
   TOLERANSI_TERLAMBAT: 10,             // menit
+  STANDBY_BEBAS_ABSEN: 'ya',           // v1.5.8: ya = hari berstatus Standby (penempatan) tidak wajib absen, gaji standby penuh
   POT_PER_MENIT: 1000,                 // rupiah per menit terlambat (lewat toleransi)
   LEMBUR_FAKTOR: 1.5,                  // pengali upah sejam (gaji/173)
   PAJAK_PERSEN: 0,                     // kebijakan perusahaan

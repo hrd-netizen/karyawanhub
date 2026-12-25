@@ -4,7 +4,7 @@
  * ===================================================================== */
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL || /TEMPEL|XXXX|^\s*$/.test(CFG.GAS_API_URL);
-var VERSI_APP = '1.5.7';
+var VERSI_APP = '1.5.8';
 /* v1.5.4: versi css/style.css yang benar-benar termuat ('' = CSS lama sebelum v1.5.4) */
 function versiCss() { try { return getComputedStyle(document.documentElement).getPropertyValue('--versi-css').replace(/["'\s]/g, ''); } catch (e) { return VERSI_APP; } }
 
@@ -521,7 +521,7 @@ var Router = {
       if (seq !== self.seq) return;
       if (diam) el.classList.remove('isi-hal');
       wadah.innerHTML = ''; wadah.appendChild(el);
-      document.title = (def.judul ? def.judul + ' · ' : '') + 'KaryawanHub';
+      document.title = (def.judul ? def.judul + ' · ' : '') + 'PT. Mega Corindo Asia';
       if (diam) window.scrollTo(0, y); else if (ganti) window.scrollTo(0, 0);
       if (ctx._setelah) ctx._setelah.forEach(function (f) { f(); });
     }, function (e) {

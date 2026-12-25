@@ -19,7 +19,7 @@ CC.ringkasPribadi = function (kid) {
   var hi = CC.absenShiftKini(kid, hari, CC.jam(CC.env.now())), tglShift = hi ? hi.Tanggal : hari;   // v1.5.5: termasuk shift malam kemarin
   var pen = CC.infoPenempatan(CC.penempatanPada(kid, tglShift));
   return {
-    bebasAbsen: k.BebasAbsen === true, hadirBulanIni: hadir, hariKerjaBulanIni: CC.hitungHariKerja(ym + '-01', hari), streak: streak, sisaCuti: CC.sisaCuti(kid, hari.slice(0, 4)).sisa,
+    bebasAbsen: CC.bebasAbsenPada(k, CC.tgl()), hadirBulanIni: hadir, hariKerjaBulanIni: CC.hitungHariKerja(ym + '-01', hari), streak: streak, sisaCuti: CC.sisaCuti(kid, hari.slice(0, 4)).sisa,
     absenHariIni: hi ? { JamMasuk: hi.JamMasuk || '', JamPulang: hi.JamPulang || '', Status: hi.Status } : null, penempatan: pen,
     pengajuanMenunggu: db.all('Pengajuan').filter(function (x) { return x.KaryawanID === kid && /^Menunggu/.test(x.Status); }).length
   };
