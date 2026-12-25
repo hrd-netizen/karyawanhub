@@ -62,7 +62,7 @@ CC.A['absen.status'] = ({
       .map(function (a) { var l = db.get('Lokasi_Proyek', a.LokasiID); return { Tanggal: a.Tanggal, JamMasuk: a.JamMasuk || '', JamPulang: a.JamPulang || '', Status: a.Status, Lokasi: l ? l.Nama : '-', Anomali: a.Anomali || '' }; });
     var hi = CC.absenShiftKini(kid, hari, CC.jam(CC.env.now())), tglShift = hi ? hi.Tanggal : hari;
     return {
-      tanggal: hari, tanggalShift: tglShift, terblokir: !!CC.aksesTerblokir(k), penempatan: CC.infoPenempatan(CC.penempatanPada(kid, tglShift)),
+      tanggal: hari, tanggalShift: tglShift, terblokir: !!CC.aksesTerblokir(k), bebasAbsen: !!(k && k.BebasAbsen === true), penempatan: CC.infoPenempatan(CC.penempatanPada(kid, tglShift)),
       hariIni: hi ? { Tanggal: hi.Tanggal, JamMasuk: hi.JamMasuk || '', JamPulang: hi.JamPulang || '', Status: hi.Status, JarakMasuk: hi.JarakMasuk, Anomali: hi.Anomali || '', kemarin: tglShift !== hari } : null,
       pengajuan: (function () { var x = CC.pengajuanPada(kid, hari); return x ? x.Jenis : ''; })(),
       riwayat: riwayat, akurasiMaks: CC.setAngka('AKURASI_MAKS'), toleransi: CC.setAngka('TOLERANSI_TERLAMBAT')
@@ -145,8 +145,9 @@ CC.statusHarian = function (k, tgl, absen, sekarang) {
   var aj = CC.pengajuanPada(k.id, tgl); if (aj) return aj.Jenis;
   if (k.TanggalMasuk && tgl < k.TanggalMasuk) return '-';
   if (k.TanggalKeluar && tgl > k.TanggalKeluar) return '-';
-  if (!CC.hariKerja(tgl)) return 'Libur';
   var hari = CC.tgl(sekarang);
+  if (k.BebasAbsen === true) return tgl > hari ? '-' : 'Bebas Absen';   // v1.5.7: tidak wajib absen (setiap hari)
+  if (!CC.hariKerja(tgl)) return 'Libur';
   if (tgl < hari) return 'Alfa';
   if (tgl > hari) return '-';
   var pen = CC.infoPenempatan(CC.penempatanPada(k.id, tgl));
@@ -165,11 +166,11 @@ CC.A['monitor.hari'] = ({
       hitung[st] = (hitung[st] || 0) + 1;
       var key = pen ? pen.Lokasi : 'Belum ditempatkan';
       proyek[key] = proyek[key] || { lokasi: key, status: pen ? pen.Status : '-', total: 0, hadir: 0, terlambat: 0 };
-      proyek[key].total++; if (CC.STATUS_HADIR[st]) proyek[key].hadir++; if (st === 'Terlambat') proyek[key].terlambat++;
+      if (st !== 'Bebas Absen') proyek[key].total++; if (CC.STATUS_HADIR[st]) proyek[key].hadir++; if (st === 'Terlambat') proyek[key].terlambat++;
       var js = a ? CC.shiftAbsen(a) : pen ? CC.jamShift(db.get('Lokasi_Proyek', pen.LokasiID), pen.Shift) : null;
       rows.push({ id: k.id, Nama: k.Nama, Jabatan: k.Jabatan, Divisi: k.Divisi, status: st, JamMasuk: a ? a.JamMasuk : '', JamPulang: a ? a.JamPulang : '', Lokasi: key, StatusPenempatan: pen ? pen.Status : '', Shift: js ? js.NamaShift : '', JamShift: js ? js.JamMasuk + '–' + js.JamPulang : '', Anomali: a ? a.Anomali || '' : '', absensiId: a ? a.id : '', Ditinjau: a ? a.Ditinjau !== false : true, punyaFoto: !!(a && (a.FotoMasuk || a.FotoPulang)) });
     });
-    var wajib = rows.filter(function (r) { return r.status !== 'Libur'; }).length, hadir = rows.filter(function (r) { return CC.STATUS_HADIR[r.status]; }).length;
+    var wajib = rows.filter(function (r) { return r.status !== 'Libur' && r.status !== 'Bebas Absen'; }).length, hadir = rows.filter(function (r) { return CC.STATUS_HADIR[r.status]; }).length;
     /* rekap bulan berjalan: terlambat & pulang cepat */
     var rekap = {};
     CC.absensiBulan(tgl.slice(0, 7)).forEach(function (a) {

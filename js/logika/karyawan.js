@@ -47,7 +47,7 @@ CC.ringkasKaryawan = function (k) {
   return {
     id: k.id, NIK: k.NIK, Nama: k.Nama, Email: k.Email, NoHP: k.NoHP, Jabatan: k.Jabatan, Divisi: k.Divisi, StatusKerja: k.StatusKerja,
     AtasanID: k.AtasanID || '', Atasan: at ? at.Nama : '', TanggalMasuk: k.TanggalMasuk, TanggalKeluar: k.TanggalKeluar || '', Aktif: k.Aktif !== false,
-    GajiPokok: CC.angka(k.GajiPokok), GajiProyek: CC.gajiStatus(k, 'Proyek'), GajiStandby: CC.gajiStatus(k, 'Standby'), DapatUMProyek: k.DapatUMProyek === true, DapatUMStandby: k.DapatUMStandby === true, TunjanganTetap: CC.angka(k.TunjanganTetap), KuotaCuti: k.KuotaCuti === '' || k.KuotaCuti == null ? CC.setAngka('KUOTA_CUTI_DEFAULT') : CC.angka(k.KuotaCuti),
+    GajiPokok: CC.angka(k.GajiPokok), GajiProyek: CC.gajiStatus(k, 'Proyek'), GajiStandby: CC.gajiStatus(k, 'Standby'), DapatUMProyek: k.DapatUMProyek === true, DapatUMStandby: k.DapatUMStandby === true, BebasAbsen: k.BebasAbsen === true, TunjanganTetap: CC.angka(k.TunjanganTetap), KuotaCuti: k.KuotaCuti === '' || k.KuotaCuti == null ? CC.setAngka('KUOTA_CUTI_DEFAULT') : CC.angka(k.KuotaCuti),
     Bank: k.Bank || '', NoRekening: k.NoRekening || '', Alamat: k.Alamat || '',
     NoKTP: k.NoKTP || '', TempatLahir: k.TempatLahir || '', TanggalLahir: k.TanggalLahir || '', JenisKelamin: k.JenisKelamin || '', Agama: k.Agama || '',
     penempatan: pen ? { id: pen.id, Status: pen.Status, LokasiID: pen.LokasiID, Lokasi: lok ? lok.Nama : '-', WajibSelfie: pen.WajibSelfie !== false, Shift: String(pen.Shift || '1') } : null,
@@ -127,6 +127,8 @@ CC.A['karyawan.simpan'] = ({
       NoKTP: String(p.NoKTP || '').replace(/\s/g, '').slice(0, 20), TempatLahir: CC.teks(p.TempatLahir, 60), TanggalLahir: CC.teks(p.TanggalLahir), JenisKelamin: CC.teks(p.JenisKelamin, 20), Agama: CC.teks(p.Agama, 30)
     };
     if (lamaK && lamaK.Aktif === false) d.Aktif = false;
+    /* v1.5.7: bebas absen — kolom hanya dikirim bila dipakai (aman sebelum kolom dibuat di Airtable) */
+    if (p.BebasAbsen === true || p.BebasAbsen === 'true') d.BebasAbsen = true; else if (lamaK && lamaK.BebasAbsen === true) d.BebasAbsen = false;
     /* v1.4: gaji karyawan lama TIDAK diubah dari form ini (agar riwayat tidak tertimpa) — pakai Penyesuaian Gaji / kontrak baru */
     if (lamaK) { d.GajiProyek = CC.angka(lamaK.GajiProyek); d.GajiStandby = CC.angka(lamaK.GajiStandby); d.GajiPokok = CC.angka(lamaK.GajiPokok); d.TunjanganTetap = CC.angka(lamaK.TunjanganTetap); }
     else if (!d.GajiProyek && !d.GajiStandby) throw CC.galat('VALIDATION', 'Isi gaji proyek atau gaji standby.', { GajiProyek: 'Wajib diisi' });

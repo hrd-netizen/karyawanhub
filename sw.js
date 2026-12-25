@@ -1,7 +1,7 @@
 /* Service worker: aset statis cache-dulu + segarkan di latar; navigasi jaringan-dulu dengan cadangan offline.
    Permintaan ke Google Apps Script (API) TIDAK PERNAH di-cache. Naikkan VERSI setiap rilis. */
-var VERSI = 'kh-1.5.6';
-var ASET = ['./', './index.html', './css/style.css?v=1.5.6', './js/config.js?v=1.5.6', './js/ikon.js?v=1.5.6', './js/inti.js?v=1.5.6', './js/app.js?v=1.5.6', './js/halaman1.js?v=1.5.6', './js/halaman2.js?v=1.5.6', './js/halaman3.js?v=1.5.6', './js/halaman4.js?v=1.5.6', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
+var VERSI = 'kh-1.5.7';
+var ASET = ['./', './index.html', './css/style.css?v=1.5.7', './js/config.js?v=1.5.7', './js/ikon.js?v=1.5.7', './js/inti.js?v=1.5.7', './js/app.js?v=1.5.7', './js/halaman1.js?v=1.5.7', './js/halaman2.js?v=1.5.7', './js/halaman3.js?v=1.5.7', './js/halaman4.js?v=1.5.7', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(VERSI).then(function (c) { return c.addAll(ASET); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (k) { return Promise.all(k.filter(function (x) { return x !== VERSI; }).map(function (x) { return caches.delete(x); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener('fetch', function (e) {

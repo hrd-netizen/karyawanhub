@@ -11,7 +11,7 @@
   --font: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --sb: 264px; --bn: 72px; color-scheme: light;
 }
-:root { --versi-css: "1.5.6"; }   /* diisi alat/build.sh = versi aplikasi */
+:root { --versi-css: "1.5.7"; }   /* diisi alat/build.sh = versi aplikasi */
 [data-tema="gelap"] {
   --bg: #11131F; --surface: #1A1D2E; --surface-2: #22263A; --border: #2C3048; --text: #EEF0FA; --muted: #A2A7BD; --muted-2: #8086A0;
   --primary-soft: #2A2B5A; --primary-ink: #C1C1FF; --high-bg: #3B1A1A; --high: #FCA5A5; --med-bg: #3A2A12; --med: #FCD34D; --low-bg: #12301E; --low: #86EFAC;

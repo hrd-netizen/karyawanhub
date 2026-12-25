@@ -31,7 +31,9 @@ CC.karyawanPeriode = function (ym) {
  * - Status hari: Proyek / Standby mengikuti penempatan; cuti, sakit, izin dibayar tarif status penempatan hari itu;
  *   FPD dibayar tarif PROYEK.
  * - Uang makan (hanya bila karyawan berhak untuk status itu): hari hadir (absen) sesuai tarif lokasi;
- *   Cuti Standby = tarif lokasi penempatan; FPD = tarif proyek lokasi tujuan; cuti pulang/tahunan, sakit, izin, libur = 0. */
+ *   Cuti Standby = tarif lokasi penempatan; FPD = tarif proyek lokasi tujuan; cuti pulang/tahunan, sakit, izin, libur = 0.
+ * - v1.5.7 Bebas absen (Karyawan.BebasAbsen): setiap hari (Senin–Minggu) tanpa catatan dianggap hadir → gaji penuh + uang makan (bila berhak);
+ *   hari yang dicatat tidak masuk (Koreksi → Alfa / Ditolak) tetap digaji, hanya uang makan yang tidak dibayar; tanpa potongan terlambat. */
 /* ---------- Kasbon & cicilan (v1.2) ----------
  * Cicilan ke-j dipotong pada periode MulaiPeriode + (j−1) bulan. Cicilan terakhir = sisa pokok.
  * Dihitung murni dari periode (tanpa menyimpan "sudah dibayar"), jadi Hitung Ulang aman diulang. */
@@ -58,10 +60,10 @@ CC.hitungSlip = function (k, ym, data) {
   var pembagi = CC.pembagi(ym), absen = data.absensi[k.id] || {}, aj = data.pengajuan[k.id] || [];
   var gajiP = CC.gajiStatus(k, 'Proyek', selesai), gajiS = CC.gajiStatus(k, 'Standby', selesai);   // tarif di akhir periode (tampilan)
   var hariH = {}, hariP = {}, hariS = {}, segP = [], segS = [];   // v1.4: tanggal hadir/proyek/standby & segmen tarif
-  var hakUM = { Proyek: k.DapatUMProyek === true, Standby: k.DapatUMStandby === true };
+  var hakUM = { Proyek: k.DapatUMProyek === true, Standby: k.DapatUMStandby === true }, bebas = k.BebasAbsen === true;
   var toleransi = CC.setAngka('TOLERANSI_TERLAMBAT'), lokNama = function (id) { return (db.get('Lokasi_Proyek', id) || {}).Nama || '-'; };
   var izinPada = function (t) { return aj.filter(function (x) { return x.Jenis !== 'Lembur' && CC.dalamRentang(t, x.TanggalMulai, x.TanggalSelesai || x.TanggalMulai); })[0]; };
-  var harian = [], rinci = {}, catatan = [], c = { proyek: 0, standby: 0, hadir: 0, alfa: 0, belum: 0 }, gajiProyek = 0, gajiStandby = 0, umP = 0, umS = 0, menitTelat = 0, jumlahJenis = {};
+  var harian = [], rinci = {}, catatan = [], c = { proyek: 0, standby: 0, hadir: 0, alfa: 0, belum: 0, tidakMasuk: 0 }, gajiProyek = 0, gajiStandby = 0, umP = 0, umS = 0, menitTelat = 0, jumlahJenis = {};
   var tambahUM = function (lokasiId, status, t) {
     if (!hakUM[status]) return 0;
     var info = CC.tarifInfo(lokasiId, status, t, k.id);   // v1.5.5: tarif khusus karyawan didahulukan
@@ -85,7 +87,12 @@ CC.hitungSlip = function (k, ym, data) {
       statusGaji = pen.Status; baris.status = pen.Status; c.hadir++; hariH[t] = 1;
       baris.um = tambahUM(pen.LokasiID, pen.Status, t);
       baris.ket = (a.JamMasuk || '') + (a.JamPulang ? '–' + a.JamPulang : '') + (a.Status === 'Terlambat' ? ' · telat ' + a.MenitTerlambat + ' mnt' : '');
-      if (a.Status === 'Terlambat') menitTelat += Math.max(0, CC.angka(a.MenitTerlambat) - toleransi);
+      if (a.Status === 'Terlambat' && !bebas) menitTelat += Math.max(0, CC.angka(a.MenitTerlambat) - toleransi);
+    } else if (bebas && a && (a.Status === 'Alfa' || a.Status === 'Ditolak')) {   // bebas absen, dicatat tidak masuk: gaji tetap, uang makan tidak
+      statusGaji = pen.Status; baris.status = 'Tidak masuk'; c.tidakMasuk++; baris.ket = 'Tanpa uang makan';
+    } else if (bebas && t < hari) {   // bebas absen: setiap hari (Senin–Minggu) tanpa catatan = hadir
+      statusGaji = pen.Status; baris.status = pen.Status; c.hadir++; hariH[t] = 1;
+      baris.um = tambahUM(pen.LokasiID, pen.Status, t);
     } else if ((a && a.Status === 'Ditolak') || (t < hari && CC.hariKerja(t))) {
       baris.status = 'Alfa'; c.alfa++; baris.ket = a ? 'Absensi ditolak' : 'Tanpa absen / izin';
     } else if (t >= hari) {
@@ -142,7 +149,7 @@ CC.hitungSlip = function (k, ym, data) {
     Pembagi: pembagi, HariDibayar: c.proyek + c.standby, GajiProyek: gajiProyek, GajiStandby: gajiStandby,
     HariProyek: c.proyek, HariStandby: c.standby, UangMakanProyek: umP, UangMakanStandby: umS,
     RincianLokasi: JSON.stringify({ lokasi: Object.keys(rinci).map(function (x) { return rinci[x]; }), tunjangan: tunj, potongan: potongan, kasbon: kasbonRinci, harian: harian.map(function (h) { return [h.tgl.slice(8), h.status, h.lokasi, Math.round(h.gaji), h.um, h.ket]; }),
-      catatan: catatan.slice(0, 20), tarifGaji: { proyek: gajiP, standby: gajiS }, segmen: { proyek: segP, standby: segS }, hakUM: hakUM, jenis: jumlahJenis, hadir: c.hadir, belum: c.belum }),
+      catatan: catatan.slice(0, 20), tarifGaji: { proyek: gajiP, standby: gajiS }, segmen: { proyek: segP, standby: segS }, hakUM: hakUM, jenis: jumlahJenis, hadir: c.hadir, belum: c.belum, bebasAbsen: bebas, tidakMasuk: c.tidakMasuk }),
     GajiPokok: gajiProyek + gajiStandby, Tunjangan: tunjangan, JamLembur: jamLembur, Lembur: lembur, MenitTerlambat: menitTelat, PotTerlambat: potTelat, HariAlfa: c.alfa, PotAlfa: 0,
     Kasbon: kasbon, PotLain: potLain, Pajak: pajak, Iuran: iuran,
     Total: bruto - potTelat - kasbon - potLain - pajak - iuran

@@ -31,7 +31,9 @@ Router.daftar('beranda', {
       if (p) {
         var persen = p.hariKerjaBulanIni ? Math.round(p.hadirBulanIni / p.hariKerjaBulanIni * 100) : 0, ab = p.absenHariIni;
         var teksAbsen = p.pengajuanMenunggu && !ab ? 'Pengajuan Anda sedang diproses.' : ab ? 'Masuk ' + ab.JamMasuk + (ab.JamPulang ? ' · Pulang ' + ab.JamPulang : ' · belum absen pulang') : 'Anda belum absen hari ini.';
-        if (karyawan) {
+        if (karyawan && p.bebasAbsen) {   // v1.5.7: karyawan bebas absen tanpa kartu kehadiran
+          kiri += '<div class="g2 mt">' + statKartu('koper', 't-green', p.sisaCuti, 'Sisa Cuti') + statKartu('clock', 't-pink', p.pengajuanMenunggu, 'Menunggu') + '</div>';
+        } else if (karyawan) {
           kiri += '<a class="card prog" href="#/absen">' + ring(persen, 112, 12, null, 'Kehadiran bulan ini') + '<div class="tx"><b>Hadir ' + p.hadirBulanIni + ' dari ' + p.hariKerjaBulanIni + ' hari kerja</b><span>' + esc(teksAbsen) + '</span></div>' + ik('kanan') + '</a>';
           kiri += '<div class="g2 mt">' + statKartu('calendar', 't-blue', p.hadirBulanIni, 'Hari Kerja') + statKartu('koper', 't-green', p.sisaCuti, 'Sisa Cuti') + statKartu('naik', 't-orange', p.streak, 'Streak Absen') + statKartu('clock', 't-pink', p.pengajuanMenunggu, 'Menunggu') + '</div>';
         } else if (Sesi.punya('absen')) {
@@ -66,15 +68,17 @@ Router.daftar('absen', {
       var antre = Offline.daftar(), wajib = pen && pen.WajibSelfie;
       var h = hdrM('Absensi Selfie', { back: true, kanan: '<button class="back" data-bantu aria-label="Bantuan">' + ik('tanya') + '</button>' }) + hdrD('Absensi Selfie', 'Selfie langsung dari kamera + validasi lokasi GPS penempatan hari ini.');
       h += '<div class="gk"><div>';
+      var tunda = s.bebasAbsen && jenis && !s.terblokir && !(s.pengajuan && !hi) && !hst('absen', { opsional: false }).opsional;   // bebas absen: kamera & GPS hanya bila diminta
       if (!pen) h += '<div class="card">' + kosong('Belum ada penempatan', 'Hubungi HRD agar Anda ditempatkan di proyek atau standby.', 'pin') + '</div>';
       else {
-        h += '<div class="card lok"><span class="tile t-blue">' + ik('pin') + '</span><div class="tx"><div class="row between nw"><b>' + esc(pen.Lokasi) + '</b><span id="radTag">' + tag('Mencari GPS…', 'abu') + '</span></div><div class="row" style="margin-top:6px">' + tag(pen.Status, pen.Status === 'Proyek' ? 'ungu' : 'abu') + '<span class="tag abu">' + ik('clock', 'xs') + ' ' + (pen.NamaShift ? pen.NamaShift + ' · ' : '') + pen.JamMasuk + '–' + pen.JamPulang + (pen.LintasHari ? ' (pulang esok hari)' : '') + '</span></div><div class="muted kecil" id="jarakTx" style="margin-top:6px">Radius ' + pen.Radius + ' m dari titik lokasi</div></div></div>';
-        h += '<div class="gps mt" id="gpsBar">' + ik('gps', 's') + '<span class="grow">Mengaktifkan GPS…</span></div>';
+        h += '<div class="card lok"><span class="tile t-blue">' + ik('pin') + '</span><div class="tx"><div class="row between nw"><b>' + esc(pen.Lokasi) + '</b><span id="radTag">' + (tunda ? '' : tag('Mencari GPS…', 'abu')) + '</span></div><div class="row" style="margin-top:6px">' + tag(pen.Status, pen.Status === 'Proyek' ? 'ungu' : 'abu') + '<span class="tag abu">' + ik('clock', 'xs') + ' ' + (pen.NamaShift ? pen.NamaShift + ' · ' : '') + pen.JamMasuk + '–' + pen.JamPulang + (pen.LintasHari ? ' (pulang esok hari)' : '') + '</span></div><div class="muted kecil" id="jarakTx" style="margin-top:6px">Radius ' + pen.Radius + ' m dari titik lokasi</div></div></div>';
+        if (!tunda) h += '<div class="gps mt" id="gpsBar">' + ik('gps', 's') + '<span class="grow">Mengaktifkan GPS…</span></div>';
         h += '<div class="card mt" style="text-align:center">';
         if (hi && hi.kemarin && jenis === 'pulang') h += '<p class="kecil" style="margin:0 0 12px;color:var(--primary-ink)">' + ik('clock', 'xs') + ' Absen pulang untuk shift ' + tglP(hi.Tanggal, 1) + ' (masuk ' + esc(hi.JamMasuk) + ')</p>';
         if (s.terblokir) h += kosong('Akses absensi nonaktif', 'Masa kerja Anda telah berakhir.', 'lock');
         else if (s.pengajuan && !hi) h += kosong('Hari ini: ' + s.pengajuan, 'Pengajuan Anda disetujui. Tidak perlu absen.', 'calendar');
         else if (!jenis) h += '<div class="kosong"><div class="tile t-green">' + ik('check', 'l') + '</div><b>' + (hi.kemarin ? 'Absensi shift ' + tglP(hi.Tanggal, 1) + ' lengkap' : 'Absensi hari ini lengkap') + '</b><span class="kecil">Masuk ' + hi.JamMasuk + ' · Pulang ' + hi.JamPulang + '</span></div>';
+        else if (tunda) h += '<div class="kam"><div class="lens">' + ik('camera', 'l') + '</div></div><button class="btn o besar" data-absen-opsional>' + ik('camera') + ' Tetap catat absen</button>';
         else if (wajib) h += '<div class="kam"><div class="lens" id="lens">' + ik('camera', 'l') + '</div><button class="flip" id="flip" aria-label="Ganti kamera">' + ik('refresh') + '</button></div><p class="muted" style="margin:0 0 16px">Posisikan wajah Anda di dalam lingkaran dengan pencahayaan yang cukup</p><button class="btn p besar" id="btnAbsen" disabled>' + ik('camera') + ' Absen ' + (jenis === 'masuk' ? 'Masuk' : 'Pulang') + '</button>';
         else h += '<div class="kosong"><div class="tile t-ungu">' + ik('check', 'l') + '</div><b>Penempatan ini tanpa selfie</b><span class="kecil">Kehadiran dicatat langsung (lokasi tetap dicatat bila tersedia).</span></div><button class="btn p besar" id="btnAbsen">' + ik('check') + ' Catat Kehadiran ' + (jenis === 'masuk' ? 'Masuk' : 'Pulang') + '</button>';
         h += '</div>';
@@ -86,7 +90,8 @@ Router.daftar('absen', {
       ctx.el.innerHTML = h;
       ctx.on('click', '[data-bantu]', function () { Lembar.buka({ judul: 'Cara absen', isi: '<ol style="padding-left:18px;margin:0;display:grid;gap:8px"><li>Izinkan akses <b>kamera</b> dan <b>lokasi</b> saat diminta browser.</li><li>Tunggu sampai badge menunjukkan <b>Dalam radius</b>.</li><li>Posisikan wajah di lingkaran, lalu tekan <b>Absen Masuk</b> / <b>Absen Pulang</b>.</li><li>Di luar radius atau GPS lemah tetap bisa absen, tetapi ditandai untuk ditinjau HRD.</li><li>Tanpa sinyal? Absen disimpan di HP dan dikirim otomatis saat online.</li></ol>' }); });
       ctx.on('click', '[data-kirim-offline]', function () { Offline.kirimSemua(); });
-      if (!pen || !jenis || s.terblokir || (s.pengajuan && !hi)) return;
+      ctx.on('click', '[data-absen-opsional]', function () { hst('absen').opsional = true; Router.tampilkan(true); });
+      if (!pen || !jenis || s.terblokir || (s.pengajuan && !hi) || tunda) return;
       /* ---------- GPS & kamera hidup ---------- */
       var gps = null, watch = null, stream = null, depan = true;
       var perbarui = function () {

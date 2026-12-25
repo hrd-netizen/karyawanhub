@@ -5,7 +5,7 @@
  * ===================================================================== */
 var CC = CC || {};
 CC.A = CC.A || {};
-CC.VERSI = '1.5.6';
+CC.VERSI = '1.5.7';
 
 CC.PERAN = { admin: 'Admin HRD / Payroll', atasan: 'Atasan / Supervisor', karyawan: 'Karyawan', manajemen: 'Manajemen' };
 CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];
@@ -14,7 +14,7 @@ CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];
  * Tipe: t=teks, l=teks panjang, n=angka, d=tanggal (yyyy-MM-dd), b=centang, e=email, a=lampiran Airtable (tidak dimuat ke cache)
  * Kolom pertama selalu `id` (field utama). Relasi disimpan sebagai ID teks. */
 CC.SKEMA = {
-  Karyawan: 'id NIK Nama Email:e NoHP Jabatan Divisi AtasanID StatusKerja TanggalMasuk:d TanggalKeluar:d GajiPokok:n GajiProyek:n GajiStandby:n DapatUMProyek:b DapatUMStandby:b TunjanganTetap:n KuotaCuti:n Bank NoRekening Alamat:l Aktif:b NoKTP TempatLahir TanggalLahir:d JenisKelamin Agama',
+  Karyawan: 'id NIK Nama Email:e NoHP Jabatan Divisi AtasanID StatusKerja TanggalMasuk:d TanggalKeluar:d GajiPokok:n GajiProyek:n GajiStandby:n DapatUMProyek:b DapatUMStandby:b TunjanganTetap:n KuotaCuti:n Bank NoRekening Alamat:l Aktif:b NoKTP TempatLahir TanggalLahir:d JenisKelamin Agama BebasAbsen:b',
   Kontrak: 'id KaryawanID Nomor Jenis TanggalMulai:d TanggalAkhir:d GajiPokok:n GajiProyek:n GajiStandby:n Status FileID Dibuat Berkas:a TanggalSurat:d Jabatan POH FileTTD Komponen:l',
   Lokasi_Proyek: 'id Nama Jenis Alamat:l Lat:n Lng:n Radius:n JamMasuk JamPulang Aktif:b JamMasuk2 JamPulang2',
   Tarif_Uang_Makan: 'id LokasiID Status Nominal:n BerlakuMulai:d BerlakuSampai:d KaryawanID',
@@ -65,7 +65,7 @@ CC.gajiStatus = function (k, status, tgl) {
   k = k || {};
   var r = k.id && CC.riwayatGajiPada ? CC.riwayatGajiPada(k.id, tgl || CC.tgl()) : null, src = r || k;
   var p = CC.angka(src.GajiProyek), s = CC.angka(src.GajiStandby), v = status === 'Proyek' ? p : s;
-  return v || (r ? (p || s) : CC.angka(k.GajiPokok));
+  return r ? v : (v || CC.angka(k.GajiPokok));   // v1.5.7: riwayat gaji tanpa cadangan antar-status (standby 0 = memang 0)
 };
 
 CC.kolom = function (tabel) {

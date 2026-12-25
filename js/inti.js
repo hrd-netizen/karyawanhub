@@ -4,7 +4,7 @@
  * ===================================================================== */
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL || /TEMPEL|XXXX|^\s*$/.test(CFG.GAS_API_URL);
-var VERSI_APP = '1.5.6';
+var VERSI_APP = '1.5.7';
 /* v1.5.4: versi css/style.css yang benar-benar termuat ('' = CSS lama sebelum v1.5.4) */
 function versiCss() { try { return getComputedStyle(document.documentElement).getPropertyValue('--versi-css').replace(/["'\s]/g, ''); } catch (e) { return VERSI_APP; } }
 
@@ -36,7 +36,7 @@ var KELAS_STATUS = {
   Hadir: 'low', Disetujui: 'low', Aktif: 'low', Terkirim: 'low', Selesai: 'low', Tercapai: 'low', Terdaftar: 'low', Rendah: 'low', 'Dinas Luar': 'low', FPD: 'low', 'Cuti Standby': 'ungu', 'Cuti Pulang': 'ungu', 'Cuti Tahunan': 'ungu', 'Belum berjalan': 'abu', 'Tanpa penempatan': 'high',
   Terlambat: 'med', 'Pulang Cepat': 'med', 'Menunggu Atasan': 'med', 'Menunggu HRD': 'med', 'Verifikasi HRD': 'med', 'Akan Habis': 'med', Sedang: 'med', Antri: 'med', Validasi: 'ungu', Draf: 'abu', Berjalan: 'ungu',
   Alfa: 'high', Ditolak: 'high', Habis: 'high', Gagal: 'high', Mendesak: 'high', 'Tidak Terdaftar': 'high', Diakhiri: 'abu', Dibatalkan: 'abu',
-  Cuti: 'ungu', Izin: 'ungu', Sakit: 'ungu', Proyek: 'ungu', Standby: 'abu', Libur: 'abu', 'Belum Absen': 'abu', Terkunci: 'low'
+  Cuti: 'ungu', Izin: 'ungu', Sakit: 'ungu', Proyek: 'ungu', Standby: 'abu', Libur: 'abu', 'Belum Absen': 'abu', 'Bebas Absen': 'low', 'Tidak masuk': 'med', Terkunci: 'low'
 };
 function tag(s, kelas) { return '<span class="tag ' + (kelas || KELAS_STATUS[s] || 'abu') + '">' + esc(s) + '</span>'; }
 

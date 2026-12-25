@@ -19,7 +19,7 @@ CC.ringkasPribadi = function (kid) {
   var hi = CC.absenShiftKini(kid, hari, CC.jam(CC.env.now())), tglShift = hi ? hi.Tanggal : hari;   // v1.5.5: termasuk shift malam kemarin
   var pen = CC.infoPenempatan(CC.penempatanPada(kid, tglShift));
   return {
-    hadirBulanIni: hadir, hariKerjaBulanIni: CC.hitungHariKerja(ym + '-01', hari), streak: streak, sisaCuti: CC.sisaCuti(kid, hari.slice(0, 4)).sisa,
+    bebasAbsen: k.BebasAbsen === true, hadirBulanIni: hadir, hariKerjaBulanIni: CC.hitungHariKerja(ym + '-01', hari), streak: streak, sisaCuti: CC.sisaCuti(kid, hari.slice(0, 4)).sisa,
     absenHariIni: hi ? { JamMasuk: hi.JamMasuk || '', JamPulang: hi.JamPulang || '', Status: hi.Status } : null, penempatan: pen,
     pengajuanMenunggu: db.all('Pengajuan').filter(function (x) { return x.KaryawanID === kid && /^Menunggu/.test(x.Status); }).length
   };
@@ -161,7 +161,7 @@ CC.A['analitik.data'] = ({
     var skor = function (bulan) {
       var akhir = CC.akhirBulan(bulan) < hari ? CC.akhirBulan(bulan) : hari, abs = {}, wajib = 0, hadir = 0;
       CC.absensiBulan(bulan).forEach(function (a) { abs[a.KaryawanID + a.Tanggal] = a; });
-      kar.forEach(function (k) { var t = bulan + '-01', j = 0; while (t <= akhir && j++ < 32) { var st = CC.statusHarian(k, t, abs[k.id + t], CC.env.now()); if (st !== 'Libur' && st !== '-' && st !== 'Belum Absen') { wajib++; if (CC.STATUS_HADIR[st]) hadir++; } t = CC.tambahHari(t, 1); } });
+      kar.forEach(function (k) { var t = bulan + '-01', j = 0; while (t <= akhir && j++ < 32) { var st = CC.statusHarian(k, t, abs[k.id + t], CC.env.now()); if (st !== 'Libur' && st !== '-' && st !== 'Belum Absen' && st !== 'Bebas Absen') { wajib++; if (CC.STATUS_HADIR[st]) hadir++; } t = CC.tambahHari(t, 1); } });
       return { persen: wajib ? Math.round(hadir / wajib * 1000) / 10 : 0, wajib: wajib, hadir: hadir };
     };
     var s1 = skor(ym), s0 = skor(lalu);
@@ -174,7 +174,7 @@ CC.A['analitik.data'] = ({
     if (butuhLalu) CC.absensiBulan(CC.periodeSebelum(ym)).forEach(function (a) { absL[a.KaryawanID + a.Tanggal] = a; });
     var garis = seri.map(function (t) {
       var w = 0, h = 0, tl = 0;
-      kar.forEach(function (k) { var a = abs[k.id + t] || absL[k.id + t], st = CC.statusHarian(k, t, a, CC.env.now()); if (st !== 'Libur' && st !== '-' && st !== 'Belum Absen') { w++; if (CC.STATUS_HADIR[st]) h++; if (st === 'Terlambat') tl++; } });
+      kar.forEach(function (k) { var a = abs[k.id + t] || absL[k.id + t], st = CC.statusHarian(k, t, a, CC.env.now()); if (st !== 'Libur' && st !== '-' && st !== 'Belum Absen' && st !== 'Bebas Absen') { w++; if (CC.STATUS_HADIR[st]) h++; if (st === 'Terlambat') tl++; } });
       return { tanggal: t, persen: w ? Math.round(h / w * 100) : null, hadir: h, terlambat: tl };
     });
     /* donat status sebulan */
