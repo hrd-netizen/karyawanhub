@@ -4,7 +4,7 @@
  * ===================================================================== */
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL || /TEMPEL|XXXX|^\s*$/.test(CFG.GAS_API_URL);
-var VERSI_APP = '1.5.8';
+var VERSI_APP = '1.5.9';
 /* v1.5.4: versi css/style.css yang benar-benar termuat ('' = CSS lama sebelum v1.5.4) */
 function versiCss() { try { return getComputedStyle(document.documentElement).getPropertyValue('--versi-css').replace(/["'\s]/g, ''); } catch (e) { return VERSI_APP; } }
 
@@ -414,6 +414,7 @@ var KAPITAL = {
     if (tag === 'INPUT' && KAPITAL.tipeLewat.test(el.type || 'text')) return '';
     if (/^(numeric|decimal|tel|email|url)$/.test(el.inputMode || '') || el.hasAttribute('data-rupiah') || el.hasAttribute('data-n')) return '';
     if (n && KAPITAL.namaLewat.test(n)) return '';
+    if (/sandi|password|pass|pin/i.test(n + ' ' + (el.id || '')) || /password/i.test(el.autocomplete || '') || el.hasAttribute('data-sandi')) return '';   // kolom sandi tidak pernah dibesarkan, juga saat ditampilkan (tombol mata)
     if (/^cari/i.test(el.placeholder || '') || el.closest('.search')) return '';
     return KAPITAL.namaKalimat.test(n) || (tag === 'TEXTAREA' && !n) ? 'kalimat' : 'kata';
   },
