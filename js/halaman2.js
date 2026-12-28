@@ -243,7 +243,8 @@ Router.daftar('karyawan', {
           if (c === 'Kontrak Akan Habis') return r.Aktif && ks === 'Akan Habis';
           if (c === 'Kontrak Habis') return r.Aktif && (ks === 'Habis' || ks === 'Diakhiri');
           if (c === 'Tanpa Kontrak') return r.Aktif && !r.kontrak;
-          return r.Divisi === c || (r.penempatan && r.penempatan.Status === c); } },
+          return r.Aktif && (r.Divisi === c || (r.penempatan && r.penempatan.Status === c)); },
+          semua: function (r) { return r.Aktif; }, tersembunyi: { chip: 'Nonaktif', label: 'karyawan nonaktif' } },   // v1.5.10: karyawan nonaktif hanya lewat chip Nonaktif
         kolom: [
           { k: 'Nama', label: 'Karyawan', render: function (r) { return '<div class="row nw"><span class="av xs">' + inisial(r.Nama) + '</span><div><b>' + esc(r.Nama) + '</b><small>NIK: ' + esc(r.NIK) + '</small></div></div>'; } },
           { k: 'Jabatan', label: 'Jabatan & Divisi', render: function (r) { return esc(r.Jabatan) + '<small>' + esc(r.Divisi) + '</small>'; } },

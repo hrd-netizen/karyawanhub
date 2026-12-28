@@ -4,7 +4,7 @@
  * ===================================================================== */
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL || /TEMPEL|XXXX|^\s*$/.test(CFG.GAS_API_URL);
-var VERSI_APP = '1.5.9';
+var VERSI_APP = '1.5.10';
 /* v1.5.4: versi css/style.css yang benar-benar termuat ('' = CSS lama sebelum v1.5.4) */
 function versiCss() { try { return getComputedStyle(document.documentElement).getPropertyValue('--versi-css').replace(/["'\s]/g, ''); } catch (e) { return VERSI_APP; } }
 
@@ -330,10 +330,18 @@ function Tabel(el, o) {
   var inp = $('input', el);
   if (inp) { inp.value = st.q; inp.addEventListener('input', debounce(function () { st.q = inp.value.toLowerCase(); st.hal = 1; gambar(); if (o.state) o.state.q = st.q; }, 120)); }
   function cocokChip(x, c) { return o.chips.cocok ? o.chips.cocok(x, c) : String(x[o.chips.k]) === c; }
+  function cocokCari(x) { return !st.q || !o.cari || o.cari.some(function (k) { return String(x[k] == null ? '' : x[k]).toLowerCase().indexOf(st.q) > -1; }); }
+  var dasar = o.chips && o.chips.semua;   // v1.5.10: baris yang tampil di "Semua" (mis. hanya karyawan aktif)
+  function catatanSembunyi() {   // baris yang tidak masuk "Semua" tetap bisa dibuka lewat chip-nya
+    var t = o.chips && o.chips.tersembunyi; if (!dasar || !t || st.chip) return '';
+    var n = api.baris.filter(function (x) { return !dasar(x) && cocokCari(x); }).length; if (!n) return '';
+    return '<div class="tbl-sembunyi muted kecil">' + n + ' ' + esc(t.label) + (st.q ? ' cocok dengan pencarian' : '') + ' tidak ditampilkan. <button type="button" class="lnk" data-c="' + esc(t.chip) + '">Lihat ' + esc(t.chip) + '</button></div>';
+  }
   function saring() {
     var r = api.baris;
     if (st.chip && o.chips) r = r.filter(function (x) { return cocokChip(x, st.chip); });
-    if (st.q && o.cari) r = r.filter(function (x) { return o.cari.some(function (k) { return String(x[k] == null ? '' : x[k]).toLowerCase().indexOf(st.q) > -1; }); });
+    else if (dasar) r = r.filter(dasar);
+    if (st.q && o.cari) r = r.filter(cocokCari);
     if (st.urut) { var k = st.urut, n = st.naik ? 1 : -1; r = r.slice().sort(function (a, b) { var x = a[k], y = b[k]; return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * n; }); }
     return r;
   }
@@ -342,19 +350,19 @@ function Tabel(el, o) {
     var tampil = r.slice((st.hal - 1) * per, st.hal * per);
     if (o.chips) {
       var cnt = {}; o.chips.opsi.forEach(function (c) { cnt[c] = api.baris.filter(function (x) { return cocokChip(x, c); }).length; });
-      $('.chips', el).innerHTML = '<button class="chip' + (!st.chip ? ' on' : '') + '" data-c="">Semua<span class="n">' + api.baris.length + '</span></button>' + o.chips.opsi.filter(function (c) { return cnt[c]; }).map(function (c) { return '<button class="chip' + (st.chip === c ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '<span class="n">' + cnt[c] + '</span></button>'; }).join('');
+      $('.chips', el).innerHTML = '<button class="chip' + (!st.chip ? ' on' : '') + '" data-c="">Semua<span class="n">' + (dasar ? api.baris.filter(dasar).length : api.baris.length) + '</span></button>' + o.chips.opsi.filter(function (c) { return cnt[c]; }).map(function (c) { return '<button class="chip' + (st.chip === c ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '<span class="n">' + cnt[c] + '</span></button>'; }).join('');
     }
-    if (!r.length) { $('.tbl-w', el).innerHTML = ''; $('.mc', el).innerHTML = ''; $('.pg', el).innerHTML = '<div class="kosong" style="width:100%">' + (o.kosong || '<b>Belum ada data</b>') + '</div>'; return; }
+    if (!r.length) { $('.tbl-w', el).innerHTML = ''; $('.mc', el).innerHTML = ''; $('.pg', el).innerHTML = '<div class="kosong" style="width:100%">' + (o.kosong || '<b>Belum ada data</b>') + catatanSembunyi() + '</div>'; return; }
     $('.tbl-w', el).innerHTML = '<table class="tbl"><thead><tr>' + o.kolom.map(function (c) { return '<th data-k="' + (c.sort === false ? '' : c.k) + '" class="' + (c.r ? 'r ' : '') + (st.urut === c.k ? 'urut' + (st.naik ? ' naik' : '') : '') + '">' + esc(c.label) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       tampil.map(function (x, i) { return '<tr data-i="' + i + '"' + (o.klik ? ' style="cursor:pointer"' : '') + '>' + o.kolom.map(function (c) { return '<td' + (c.r ? ' class="r"' : '') + '>' + (c.render ? c.render(x) : esc(x[c.k])) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
     $('.mc', el).innerHTML = tampil.map(function (x, i) { return '<div class="it" data-i="' + i + '">' + (o.kartu ? o.kartu(x) : o.kolom.map(function (c) { return '<div class="kv"><span>' + esc(c.label) + '</span><span>' + (c.render ? c.render(x) : esc(x[c.k])) + '</span></div>'; }).join('')) + '</div>'; }).join('');
     var nav = '';
     if (hal > 1) { nav = '<div class="row"><button data-h="' + (st.hal - 1) + '"' + (st.hal === 1 ? ' disabled' : '') + '>‹</button>'; for (var h = 1; h <= hal; h++) { if (h === 1 || h === hal || Math.abs(h - st.hal) <= 1) nav += '<button data-h="' + h + '" class="' + (h === st.hal ? 'on' : '') + '">' + h + '</button>'; else if (Math.abs(h - st.hal) === 2) nav += '<span>…</span>'; } nav += '<button data-h="' + (st.hal + 1) + '"' + (st.hal === hal ? ' disabled' : '') + '>›</button></div>'; }
-    $('.pg', el).innerHTML = '<span>Menampilkan ' + ((st.hal - 1) * per + 1) + '–' + Math.min(st.hal * per, r.length) + ' dari ' + r.length + '</span>' + nav;
+    $('.pg', el).innerHTML = '<span>Menampilkan ' + ((st.hal - 1) * per + 1) + '–' + Math.min(st.hal * per, r.length) + ' dari ' + r.length + '</span>' + nav + catatanSembunyi();
     api.tampil = tampil; api.tersaring = r;
   }
   el.addEventListener('click', function (e) {
-    var c = e.target.closest('.chip'); if (c && c.hasAttribute('data-c')) { st.chip = c.getAttribute('data-c'); st.hal = 1; if (o.state) o.state.chip = st.chip; return gambar(); }
+    var c = e.target.closest('.chip, .lnk'); if (c && c.hasAttribute('data-c')) { st.chip = c.getAttribute('data-c'); st.hal = 1; if (o.state) o.state.chip = st.chip; return gambar(); }
     var h = e.target.closest('[data-h]'); if (h) { st.hal = +h.getAttribute('data-h'); return gambar(); }
     var th = e.target.closest('th[data-k]'); if (th && th.getAttribute('data-k')) { var k = th.getAttribute('data-k'); st.naik = st.urut === k ? !st.naik : true; st.urut = k; return gambar(); }
     if (e.target.closest('button, a, input, label')) return;
