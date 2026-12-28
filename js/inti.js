@@ -4,7 +4,7 @@
  * ===================================================================== */
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL || /TEMPEL|XXXX|^\s*$/.test(CFG.GAS_API_URL);
-var VERSI_APP = '1.5.10';
+var VERSI_APP = '1.5.11';
 /* v1.5.4: versi css/style.css yang benar-benar termuat ('' = CSS lama sebelum v1.5.4) */
 function versiCss() { try { return getComputedStyle(document.documentElement).getPropertyValue('--versi-css').replace(/["'\s]/g, ''); } catch (e) { return VERSI_APP; } }
 
@@ -331,8 +331,38 @@ function Tabel(el, o) {
   if (inp) { inp.value = st.q; inp.addEventListener('input', debounce(function () { st.q = inp.value.toLowerCase(); st.hal = 1; gambar(); if (o.state) o.state.q = st.q; }, 120)); }
   function cocokChip(x, c) { return o.chips.cocok ? o.chips.cocok(x, c) : String(x[o.chips.k]) === c; }
   function cocokCari(x) { return !st.q || !o.cari || o.cari.some(function (k) { return String(x[k] == null ? '' : x[k]).toLowerCase().indexOf(st.q) > -1; }); }
+  /* v1.5.11: saringan dropdown yang bisa digabung. o.saring: {kelompok:[{k, label, awal, opsi:[[nilai, label]], hitungAwal}], cocok(x, k, nilai), tersembunyi:{k, nilai, label}, ubah(f)}
+     Tiap angka = jumlah baris bila pilihan itu dipakai bersama saringan lain & pencarian yang sedang aktif. */
+  var sg = o.saring;
+  if (sg) {
+    if (!st.f) st.f = {}; if (o.state) o.state.f = st.f;
+    var wd = document.createElement('div'); wd.className = 'srg-w';
+    wd.innerHTML = sg.kelompok.map(function (g) { return '<label class="srg"><span>' + esc(g.label) + '</span><select data-sk="' + g.k + '"><option value=""></option>' + g.opsi.map(function (p) { return '<option value="' + esc(p[0]) + '"></option>'; }).join('') + '</select></label>'; }).join('') + '<button type="button" class="lnk srg-x" data-sx hidden>Hapus saringan</button>';
+    $('.chips', el).replaceWith(wd);
+    wd.addEventListener('change', function (e) { var k = e.target.getAttribute('data-sk'); if (k) setSaring(k, e.target.value); });
+  }
+  function setSaring(k, v) { if (k) st.f[k] = v; else sg.kelompok.forEach(function (g) { st.f[g.k] = ''; }); st.hal = 1; gambar(); if (sg.ubah) sg.ubah(st.f); }
+  function adaSaring() { return sg.kelompok.some(function (g) { return st.f[g.k]; }); }
+  function cocokSaring(x, lewat) { return sg.kelompok.every(function (g) { return g.k === lewat || sg.cocok(x, g.k, st.f[g.k] || ''); }); }
+  function gambarSaring() {
+    sg.kelompok.forEach(function (g) {
+      var s = $('[data-sk="' + g.k + '"]', wd), calon = api.baris.filter(function (x) { return cocokSaring(x, g.k) && cocokCari(x); });
+      var n = function (v) { return ' (' + calon.filter(function (x) { return sg.cocok(x, g.k, v); }).length + ')'; };
+      s.options[0].textContent = g.awal + (g.hitungAwal ? n('') : '');
+      g.opsi.forEach(function (p, i) { s.options[i + 1].textContent = p[1] + n(p[0]); });
+      s.value = st.f[g.k] || ''; if (s.selectedIndex < 0) { st.f[g.k] = ''; s.value = ''; }
+      s.classList.toggle('on', !!st.f[g.k]);
+    });
+    $('[data-sx]', wd).hidden = !adaSaring();
+  }
+  function catatanSaring() {   // baris yang disembunyikan pilihan awal (mis. karyawan nonaktif) tetap bisa dibuka
+    var t = sg.tersembunyi; if (!t || st.f[t.k]) return '';
+    var n = api.baris.filter(function (x) { return sg.cocok(x, t.k, t.nilai) && cocokSaring(x, t.k) && cocokCari(x); }).length; if (!n) return '';
+    return '<div class="tbl-sembunyi muted kecil">' + n + ' ' + esc(t.label) + (st.q || adaSaring() ? ' yang cocok' : '') + ' tidak ditampilkan. <button type="button" class="lnk" data-sn>Lihat ' + esc(t.nilai) + '</button></div>';
+  }
   var dasar = o.chips && o.chips.semua;   // v1.5.10: baris yang tampil di "Semua" (mis. hanya karyawan aktif)
-  function catatanSembunyi() {   // baris yang tidak masuk "Semua" tetap bisa dibuka lewat chip-nya
+  function catatanSembunyi() {
+    if (sg) return catatanSaring();   // baris yang tidak masuk "Semua" tetap bisa dibuka lewat chip-nya
     var t = o.chips && o.chips.tersembunyi; if (!dasar || !t || st.chip) return '';
     var n = api.baris.filter(function (x) { return !dasar(x) && cocokCari(x); }).length; if (!n) return '';
     return '<div class="tbl-sembunyi muted kecil">' + n + ' ' + esc(t.label) + (st.q ? ' cocok dengan pencarian' : '') + ' tidak ditampilkan. <button type="button" class="lnk" data-c="' + esc(t.chip) + '">Lihat ' + esc(t.chip) + '</button></div>';
@@ -341,6 +371,7 @@ function Tabel(el, o) {
     var r = api.baris;
     if (st.chip && o.chips) r = r.filter(function (x) { return cocokChip(x, st.chip); });
     else if (dasar) r = r.filter(dasar);
+    if (sg) r = r.filter(function (x) { return cocokSaring(x); });
     if (st.q && o.cari) r = r.filter(cocokCari);
     if (st.urut) { var k = st.urut, n = st.naik ? 1 : -1; r = r.slice().sort(function (a, b) { var x = a[k], y = b[k]; return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * n; }); }
     return r;
@@ -348,11 +379,12 @@ function Tabel(el, o) {
   function gambar() {
     var r = saring(), per = o.perHal || 20, hal = Math.max(1, Math.ceil(r.length / per)); if (st.hal > hal) st.hal = hal;
     var tampil = r.slice((st.hal - 1) * per, st.hal * per);
+    if (sg) { gambarSaring(); if (!r.length) { api.tampil = []; api.tersaring = r; } }
     if (o.chips) {
       var cnt = {}; o.chips.opsi.forEach(function (c) { cnt[c] = api.baris.filter(function (x) { return cocokChip(x, c); }).length; });
       $('.chips', el).innerHTML = '<button class="chip' + (!st.chip ? ' on' : '') + '" data-c="">Semua<span class="n">' + (dasar ? api.baris.filter(dasar).length : api.baris.length) + '</span></button>' + o.chips.opsi.filter(function (c) { return cnt[c]; }).map(function (c) { return '<button class="chip' + (st.chip === c ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '<span class="n">' + cnt[c] + '</span></button>'; }).join('');
     }
-    if (!r.length) { $('.tbl-w', el).innerHTML = ''; $('.mc', el).innerHTML = ''; $('.pg', el).innerHTML = '<div class="kosong" style="width:100%">' + (o.kosong || '<b>Belum ada data</b>') + catatanSembunyi() + '</div>'; return; }
+    if (!r.length) { $('.tbl-w', el).innerHTML = ''; $('.mc', el).innerHTML = ''; $('.pg', el).innerHTML = '<div class="kosong" style="width:100%">' + (sg && (st.q || adaSaring()) ? '<b>Tidak ada yang cocok</b><br><span class="kecil">Ubah pencarian atau saringannya.</span>' : o.kosong || '<b>Belum ada data</b>') + catatanSembunyi() + '</div>'; return; }
     $('.tbl-w', el).innerHTML = '<table class="tbl"><thead><tr>' + o.kolom.map(function (c) { return '<th data-k="' + (c.sort === false ? '' : c.k) + '" class="' + (c.r ? 'r ' : '') + (st.urut === c.k ? 'urut' + (st.naik ? ' naik' : '') : '') + '">' + esc(c.label) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       tampil.map(function (x, i) { return '<tr data-i="' + i + '"' + (o.klik ? ' style="cursor:pointer"' : '') + '>' + o.kolom.map(function (c) { return '<td' + (c.r ? ' class="r"' : '') + '>' + (c.render ? c.render(x) : esc(x[c.k])) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
     $('.mc', el).innerHTML = tampil.map(function (x, i) { return '<div class="it" data-i="' + i + '">' + (o.kartu ? o.kartu(x) : o.kolom.map(function (c) { return '<div class="kv"><span>' + esc(c.label) + '</span><span>' + (c.render ? c.render(x) : esc(x[c.k])) + '</span></div>'; }).join('')) + '</div>'; }).join('');
@@ -362,6 +394,8 @@ function Tabel(el, o) {
     api.tampil = tampil; api.tersaring = r;
   }
   el.addEventListener('click', function (e) {
+    if (sg && e.target.closest('[data-sx]')) { setSaring(''); $('select', wd).focus(); return; }
+    if (sg && e.target.closest('[data-sn]')) return setSaring(sg.tersembunyi.k, sg.tersembunyi.nilai);
     var c = e.target.closest('.chip, .lnk'); if (c && c.hasAttribute('data-c')) { st.chip = c.getAttribute('data-c'); st.hal = 1; if (o.state) o.state.chip = st.chip; return gambar(); }
     var h = e.target.closest('[data-h]'); if (h) { st.hal = +h.getAttribute('data-h'); return gambar(); }
     var th = e.target.closest('th[data-k]'); if (th && th.getAttribute('data-k')) { var k = th.getAttribute('data-k'); st.naik = st.urut === k ? !st.naik : true; st.urut = k; return gambar(); }

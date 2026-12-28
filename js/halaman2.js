@@ -194,7 +194,7 @@ Router.daftar('karyawan', {
   judul: 'Karyawan & Kontrak', kerangka: 'tabel',
   muat: function () { return [['karyawan.list', {}]]; },
   render: function (ctx) {
-    var st = hst('karyawan', { q: '', chip: '', tab: 'karyawan' }), stK = hst('karyawan_kontrak', { q: '', chip: '' });
+    var st = hst('karyawan', { q: '', tab: 'karyawan' }), stK = hst('karyawan_kontrak', { q: '', chip: '' });
     return Promise.all([Q('karyawan.list', {}), st.tab === 'kontrak' ? Q('kontrak.list', {}) : null]).then(function (x) {
       var d = x[0];
       if (ctx.basi()) return;
@@ -203,7 +203,8 @@ Router.daftar('karyawan', {
       /* v1.5.3: ringkasan status kontrak (dihitung dari daftar yang sama dengan tabel); kartu bisa diklik untuk menyaring */
       var aktifK = d.rows.filter(function (r) { return r.Aktif; }), stK = function (r) { return r.kontrak ? r.kontrak.status : 'Tanpa'; };
       var nHabis = aktifK.filter(function (r) { return stK(r) === 'Habis' || stK(r) === 'Diakhiri'; }).length, nTanpa = aktifK.filter(function (r) { return !r.kontrak; }).length;
-      var kartuK = function (fk, label, n, ikon, warna, catatan) { return '<button type="button" class="card stat-d stat-k' + (st.chip === fk && fk ? ' on' : '') + '" data-fk="' + fk + '" aria-pressed="' + (st.chip === fk && !!fk) + '" aria-label="' + (fk ? 'Saring daftar: ' : 'Tampilkan semua: ') + label.replace(/&le;/g, '≤') + ' ' + n + '"><div class="row nw between"><span class="l">' + label + '</span><span class="tile s ' + warna + '">' + ik(ikon, 's') + '</span></div><div class="row" style="margin-top:14px;align-items:center"><span class="n" style="margin:0">' + n + '</span>' + (n && catatan ? catatan : '') + '</div></button>'; };
+      var f = st.f = st.f || {}, kartuOn = function (fk) { return !!fk && f.kon === fk && !f.div && !f.pen && !f.sts; };   // kartu menyala bila daftar hanya disaring oleh kartu itu
+      var kartuK = function (fk, label, n, ikon, warna, catatan) { return '<button type="button" class="card stat-d stat-k' + (kartuOn(fk) ? ' on' : '') + '" data-fk="' + fk + '" aria-pressed="' + kartuOn(fk) + '" aria-label="' + (fk ? 'Saring daftar: ' : 'Tampilkan semua: ') + label.replace(/&le;/g, '≤') + ' ' + n + '"><div class="row nw between"><span class="l">' + label + '</span><span class="tile s ' + warna + '">' + ik(ikon, 's') + '</span></div><div class="row" style="margin-top:14px;align-items:center"><span class="n" style="margin:0">' + n + '</span>' + (n && catatan ? catatan : '') + '</div></button>'; };
       h += '<div class="g6k">' + kartuK('', 'Total Karyawan', s.total, 'users', 't-blue') + kartuK('Kontrak Aktif', 'Kontrak Aktif', s.kontrakAktif, 'perisai', 't-green') + kartuK('Kontrak Akan Habis', 'Habis &le; 30 Hari', s.habis30, 'clock', 't-orange', tag('Perlu Perhatian', 'med')) +
         kartuK('Kontrak Habis', 'Kontrak Habis', nHabis, 'awas', 't-pink', tag('Perlu Diperpanjang', 'high')) + kartuK('Tanpa Kontrak', 'Tidak Ada Kontrak', nTanpa, 'file', 't-ungu', tag('Perlu Dibuat', 'abu')) +
         '<a class="card stat-d stat-k" href="#/resign" aria-label="Buka menu Resign: ' + s.resign + ' pengajuan"><div class="row nw between"><span class="l">Pengajuan Resign</span><span class="tile s t-pink">' + ik('door', 's') + '</span></div><div class="row" style="margin-top:14px;align-items:center"><span class="n" style="margin:0">' + s.resign + '</span><span class="ke">Lihat' + ik('kanan', 'xs') + '</span></div></a></div>';
@@ -211,9 +212,8 @@ Router.daftar('karyawan', {
       h += '<div class="card mt"><div id="tblK"></div></div><button class="btn o besar mt hanya-m" data-kontrak>' + ik('pdf', 's') + ' Buat Kontrak PDF</button>';
       ctx.el.innerHTML = h;
       ctx.on('click', '[data-tabk]', function (e, b) { st.tab = b.getAttribute('data-tabk'); Router.tampilkan(true); });
-      ctx.on('click', '[data-fk]', function (e, b) { var fk = b.getAttribute('data-fk'); st.chip = st.chip === fk ? '' : fk; st.tab = 'karyawan'; st.hal = 1; st.gulir = !!st.chip; Router.tampilkan(true); });
+      ctx.on('click', '[data-fk]', function (e, b) { var fk = b.getAttribute('data-fk'); f.kon = kartuOn(fk) ? '' : fk; f.div = f.pen = f.sts = ''; st.tab = 'karyawan'; st.hal = 1; st.gulir = !!f.kon; Router.tampilkan(true); });
       ctx.on('click', '[data-bk]', function (e, b) { e.stopPropagation(); formKontrak(b.getAttribute('data-bk')); });
-      ctx.on('click', '.chip', function () { setTimeout(function () { ctx.el.querySelectorAll('[data-fk]').forEach(function (b) { var on = !!st.chip && b.getAttribute('data-fk') === st.chip; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }, 0); });
       ctx.on('click', '[data-tambah]', function () { formKaryawan(); });
       ctx.on('click', '[data-kontrak]', function () { formKontrak(); });
       if (st.tab === 'kontrak') {   // v1.4: daftar kontrak beserta paket gajinya
@@ -235,16 +235,23 @@ Router.daftar('karyawan', {
       d.rows.forEach(function (r) { r.lokasiNama = r.penempatan ? r.penempatan.Lokasi : ''; r.kontrakAkhir = r.kontrak ? r.kontrak.TanggalAkhir || '9999' : ''; r.kontrakStatus = r.kontrak ? r.kontrak.status : ''; });
       Tabel(ctx.el.querySelector('#tblK'), {
         baris: d.rows, state: st, cari: ['Nama', 'NIK', 'Jabatan', 'Divisi', 'lokasiNama'], phCari: 'Cari nama, NIK, atau lokasi…',
-        chips: { opsi: d.divisi.concat(['Proyek', 'Standby', 'Kontrak Aktif', 'Kontrak Akan Habis', 'Kontrak Habis', 'Tanpa Kontrak', 'Bebas Absen', 'Nonaktif']), cocok: function (r, c) {
-          if (c === 'Nonaktif') return !r.Aktif;
-          if (c === 'Bebas Absen') return r.Aktif && r.BebasAbsen;
-          var ks = r.kontrak ? r.kontrak.status : '';
-          if (c === 'Kontrak Aktif') return r.Aktif && (ks === 'Aktif' || ks === 'Akan Habis');
-          if (c === 'Kontrak Akan Habis') return r.Aktif && ks === 'Akan Habis';
-          if (c === 'Kontrak Habis') return r.Aktif && (ks === 'Habis' || ks === 'Diakhiri');
-          if (c === 'Tanpa Kontrak') return r.Aktif && !r.kontrak;
-          return r.Aktif && (r.Divisi === c || (r.penempatan && r.penempatan.Status === c)); },
-          semua: function (r) { return r.Aktif; }, tersembunyi: { chip: 'Nonaktif', label: 'karyawan nonaktif' } },   // v1.5.10: karyawan nonaktif hanya lewat chip Nonaktif
+        saring: {   // v1.5.11: 4 dropdown yang bisa digabung (menggantikan baris chip yang terpotong)
+          kelompok: [{ k: 'div', label: 'Divisi', awal: 'Semua divisi', opsi: d.divisi.map(function (v) { return [v, v]; }) },
+            { k: 'pen', label: 'Penempatan', awal: 'Semua', opsi: [['Proyek', 'Proyek'], ['Standby', 'Standby'], ['Bebas Absen', 'Bebas absen']] },
+            { k: 'kon', label: 'Kontrak', awal: 'Semua kontrak', opsi: [['Kontrak Aktif', 'Aktif'], ['Kontrak Akan Habis', 'Akan habis'], ['Kontrak Habis', 'Habis'], ['Tanpa Kontrak', 'Belum ada']] },
+            { k: 'sts', label: 'Status', awal: 'Aktif', hitungAwal: true, opsi: [['Nonaktif', 'Nonaktif']] }],
+          cocok: function (r, k, v) {
+            if (k === 'sts') return v === 'Nonaktif' ? !r.Aktif : !!r.Aktif;
+            if (!v) return true;
+            if (k === 'div') return r.Divisi === v;
+            if (k === 'pen') return v === 'Bebas Absen' ? !!r.BebasAbsen : !!r.penempatan && r.penempatan.Status === v;
+            var ks = r.kontrak ? r.kontrak.status : '';
+            if (v === 'Kontrak Aktif') return ks === 'Aktif' || ks === 'Akan Habis';
+            if (v === 'Kontrak Akan Habis') return ks === 'Akan Habis';
+            if (v === 'Kontrak Habis') return ks === 'Habis' || ks === 'Diakhiri';
+            return !r.kontrak; },
+          tersembunyi: { k: 'sts', nilai: 'Nonaktif', label: 'karyawan nonaktif' },
+          ubah: function () { ctx.el.querySelectorAll('[data-fk]').forEach(function (b) { var on = kartuOn(b.getAttribute('data-fk')); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); } },
         kolom: [
           { k: 'Nama', label: 'Karyawan', render: function (r) { return '<div class="row nw"><span class="av xs">' + inisial(r.Nama) + '</span><div><b>' + esc(r.Nama) + '</b><small>NIK: ' + esc(r.NIK) + '</small></div></div>'; } },
           { k: 'Jabatan', label: 'Jabatan & Divisi', render: function (r) { return esc(r.Jabatan) + '<small>' + esc(r.Divisi) + '</small>'; } },
@@ -259,9 +266,7 @@ Router.daftar('karyawan', {
       });
       ctx.on('click', '[data-det]', function (e, b) { detailKaryawan(b.getAttribute('data-det')); });
       ctx.on('click', '[data-kt]', function (e, b) { unduhDok('kontrak', b.getAttribute('data-kt'), b); });
-      setTimeout(function () {   // v1.5.3: chip aktif terlihat di baris chip; setelah kartu ditekan, gulir ke daftar
-        var on = ctx.el.querySelector('#tblK .chip.on'), c = on && on.parentElement;
-        if (c && c.scrollWidth > c.clientWidth) c.scrollLeft = Math.max(0, on.getBoundingClientRect().left - c.getBoundingClientRect().left + c.scrollLeft - c.clientWidth / 2 + on.clientWidth / 2);
+      setTimeout(function () {   // setelah kartu ditekan, gulir ke daftar
         if (st.gulir) { st.gulir = false; var t = ctx.el.querySelector('#tblK'); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       }, 80);
     });
