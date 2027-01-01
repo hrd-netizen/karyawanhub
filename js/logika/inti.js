@@ -5,7 +5,7 @@
  * ===================================================================== */
 var CC = CC || {};
 CC.A = CC.A || {};
-CC.VERSI = '1.5.11';
+CC.VERSI = '1.5.13';
 
 CC.PERAN = { admin: 'Admin HRD / Payroll', atasan: 'Atasan / Supervisor', karyawan: 'Karyawan', manajemen: 'Manajemen' };
 CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];
@@ -16,7 +16,8 @@ CC.SEMUA = ['admin', 'atasan', 'karyawan', 'manajemen'];
 CC.SKEMA = {
   Karyawan: 'id NIK Nama Email:e NoHP Jabatan Divisi AtasanID StatusKerja TanggalMasuk:d TanggalKeluar:d GajiPokok:n GajiProyek:n GajiStandby:n DapatUMProyek:b DapatUMStandby:b TunjanganTetap:n KuotaCuti:n Bank NoRekening Alamat:l Aktif:b NoKTP TempatLahir TanggalLahir:d JenisKelamin Agama BebasAbsen:b',
   Kontrak: 'id KaryawanID Nomor Jenis TanggalMulai:d TanggalAkhir:d GajiPokok:n GajiProyek:n GajiStandby:n Status FileID Dibuat Berkas:a TanggalSurat:d Jabatan POH FileTTD Komponen:l',
-  Lokasi_Proyek: 'id Nama Jenis Alamat:l Lat:n Lng:n Radius:n JamMasuk JamPulang Aktif:b JamMasuk2 JamPulang2',
+  Lokasi_Proyek: 'id Nama Jenis Alamat:l Lat:n Lng:n Radius:n JamMasuk JamPulang Aktif:b JamMasuk2 JamPulang2 Zona HariKerja MasukMerah:b TidakAbsenLibur OffDayTiap:n',
+  Hari_Libur: 'id Nama Tanggal:d Selesai:d Cakupan LokasiID:l DibayarGaji DibayarUM Dibuat',
   Tarif_Uang_Makan: 'id LokasiID Status Nominal:n BerlakuMulai:d BerlakuSampai:d KaryawanID',
   Penempatan_Karyawan: 'id KaryawanID LokasiID Status TanggalMulai:d TanggalSelesai:d WajibSelfie:b Shift',
   Absensi: 'id KaryawanID Tanggal:d Periode JamMasuk JamPulang LatMasuk:n LngMasuk:n JarakMasuk:n AkurasiMasuk:n LatPulang:n LngPulang:n JarakPulang:n FotoMasuk FotoPulang Status MenitTerlambat:n MenitPulangCepat:n LokasiID StatusPenempatan Anomali Ditinjau:b Catatan:l Berkas:a Shift',
@@ -92,6 +93,10 @@ CC.SET_DEFAULT = {
   HARI_KERJA: '1,2,3,4,5,6',          // 0=Minggu … 6=Sabtu
   LIBUR: '',                           // daftar yyyy-MM-dd dipisah koma
   TOLERANSI_TERLAMBAT: 10,             // menit
+  SHIFT_OTOMATIS: 'ya',                // v1.5.13: ya = di lokasi 2 shift, shift ditentukan dari jam absen masuk; tidak = mengikuti Penempatan
+  OFF_DAY_UM: 'ya',                    // v1.5.13: ya = uang makan tetap dibayar saat Off Day (bagi yang berhak)
+  OFF_DAY_LANGSUNG: 'ya',              // v1.5.13: ya = pengajuan Off Day langsung berlaku tanpa persetujuan; tidak = menunggu HRD
+  UM_LIBUR: 'ya',                     // v1.5.12: ya = uang makan dibayar di hari libur (Sabtu/Minggu & tanggal libur) tanpa absen, selama tidak ada pengajuan / alfa
   STANDBY_BEBAS_ABSEN: 'ya',           // v1.5.8: ya = hari berstatus Standby (penempatan) tidak wajib absen, gaji standby penuh
   POT_PER_MENIT: 1000,                 // rupiah per menit terlambat (lewat toleransi)
   LEMBUR_FAKTOR: 1.5,                  // pengali upah sejam (gaji/173)
@@ -138,11 +143,38 @@ CC.namaPeriode = function (ym) { var p = ym.split('-'); return CC.BULAN[+p[1] - 
 CC.tglPanjang = function (s) { if (!s) return '-'; var p = String(s).slice(0, 10).split('-'); return (+p[2]) + ' ' + CC.BULAN[+p[1] - 1] + ' ' + p[0]; };
 CC.rupiah = function (n) { n = Math.round(CC.angka(n)); var s = Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return (n < 0 ? '-Rp ' : 'Rp ') + s; };
 CC.dalamRentang = function (t, mulai, selesai) { return (!mulai || t >= mulai) && (!selesai || t <= selesai); };
-CC.hariKerja = function (tgl) {
-  var hk = String(CC.set('HARI_KERJA')).split(',').map(Number);
-  var libur = String(CC.set('LIBUR') || '');
-  return hk.indexOf(CC.keTanggal(tgl).getDay()) > -1 && libur.indexOf(tgl) < 0;
+/* v1.5.12: zona waktu per lokasi. Jam dasar server = WIB (zona skrip); jam absen dicatat dalam jam setempat lokasi penempatan. */
+CC.ZONA = { WIB: 0, WITA: 60, WIT: 120 };
+CC.zonaLok = function (l) { return l && CC.ZONA[l.Zona] ? l.Zona : 'WIB'; };
+CC.kiniLok = function (d, l) { d = d || CC.env.now(); var g = CC.ZONA[CC.zonaLok(l)]; return g ? new Date(d.getTime() + g * 6e4) : d; };
+CC.kiniKar = function (kid, d) {
+  d = d || CC.env.now(); var pen = CC.penempatanPada(kid, CC.tgl(d));
+  return CC.kiniLok(d, pen && CC.env.db.get('Lokasi_Proyek', pen.LokasiID));
 };
+/* v1.5.12: hari libur & hari kerja per lokasi.
+ * Cakupan Hari_Libur: 'Merah' (tanggal merah; lokasi bercentang MasukMerah tetap masuk) | 'Semua' (tanpa kecuali) | 'Lokasi' (LokasiID dipisah koma). */
+CC.hariLiburSemua = function () { if (CC._tanpaLibur) return []; try { return CC.env.db.all('Hari_Libur'); } catch (e) { CC._tanpaLibur = true; return []; } };   // tabel belum dibuat = belum ada hari libur
+CC.infoHari = function (tgl, lokasiId) {
+  var l = lokasiId ? CC.env.db.get('Lokasi_Proyek', lokasiId) : null, hari = CC.keTanggal(tgl).getDay();
+  var ada = function (s) { return String(s).split(',').map(Number).indexOf(hari) > -1; };
+  var kantor = ada(CC.set('HARI_KERJA')), sini = l && l.HariKerja ? ada(l.HariKerja) : kantor, merahMasuk = !!(l && l.MasukMerah === true);
+  var bobot = { Lokasi: 3, Semua: 2, Merah: 1 }, pas = null, merah = String(CC.set('LIBUR') || '').indexOf(tgl) > -1;
+  CC.hariLiburSemua().forEach(function (x) {
+    if (!x.Tanggal || !CC.dalamRentang(tgl, x.Tanggal, x.Selesai || x.Tanggal)) return;
+    if (x.Cakupan === 'Lokasi' && (!lokasiId || String(x.LokasiID || '').split(',').indexOf(lokasiId) < 0)) return;
+    if (x.Cakupan !== 'Lokasi' && x.Cakupan !== 'Semua') { merah = true; if (merahMasuk) return; }
+    if (!pas || (bobot[x.Cakupan] || 1) > (bobot[pas.Cakupan] || 1)) pas = x;
+  });
+  if (pas) return { kerja: false, libur: true, nama: pas.Nama || 'Hari libur', gaji: pas.DibayarGaji !== 'tidak', um: pas.DibayarUM !== 'tidak' };
+  if (merah && !merahMasuk) return { kerja: false, nama: 'Tanggal merah', gaji: true, um: null };
+  if (!sini) return { kerja: false, nama: 'Libur', gaji: true, um: null };
+  /* lokasi tetap masuk padahal kantor libur: yang tidak absen tetap dibayar, kecuali lokasi bersetelan TidakAbsenLibur = alfa */
+  if ((merah || !kantor) && !(l && l.TidakAbsenLibur === 'alfa')) return { kerja: false, tetapMasuk: true, nama: merah ? 'Tanggal merah, lokasi tetap masuk' : 'Akhir pekan, lokasi tetap masuk', gaji: true, um: null };
+  return { kerja: true, nama: '' };
+};
+/* hari wajib absen (tidak absen = Alfa) */
+CC.hariKerja = function (tgl, lokasiId) { return CC.infoHari(tgl, lokasiId).kerja; };
+CC.lokasiPada = function (kid, tgl) { var p = CC.penempatanPada(kid, tgl); return p ? p.LokasiID : ''; };
 
 /* ---------- ID ---------- */
 CC.id = function (awalan) { return awalan + '-' + CC.env.uuid().replace(/-/g, '').slice(0, 10).toUpperCase(); };

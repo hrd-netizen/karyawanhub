@@ -4,7 +4,7 @@
  * ===================================================================== */
 var CFG = window.CONFIG || {};
 var DEMO = !CFG.GAS_API_URL || /TEMPEL|XXXX|^\s*$/.test(CFG.GAS_API_URL);
-var VERSI_APP = '1.5.11';
+var VERSI_APP = '1.5.13';
 /* v1.5.4: versi css/style.css yang benar-benar termuat ('' = CSS lama sebelum v1.5.4) */
 function versiCss() { try { return getComputedStyle(document.documentElement).getPropertyValue('--versi-css').replace(/["'\s]/g, ''); } catch (e) { return VERSI_APP; } }
 
@@ -33,7 +33,7 @@ function inisial(n) { return String(n || '?').split(/\s+/).filter(Boolean).slice
 function salam() { var j = new Date().getHours(); return j < 11 ? 'Selamat Pagi,' : j < 15 ? 'Selamat Siang,' : j < 18 ? 'Selamat Sore,' : 'Selamat Malam,'; }
 function jarakM(a, b, c, d) { var R = 6371000, r = Math.PI / 180, x = Math.sin((c - a) * r / 2), y = Math.sin((d - b) * r / 2); return Math.round(2 * R * Math.asin(Math.sqrt(x * x + Math.cos(a * r) * Math.cos(c * r) * y * y))); }
 var KELAS_STATUS = {
-  Hadir: 'low', Disetujui: 'low', Aktif: 'low', Terkirim: 'low', Selesai: 'low', Tercapai: 'low', Terdaftar: 'low', Rendah: 'low', 'Dinas Luar': 'low', FPD: 'low', 'Cuti Standby': 'ungu', 'Cuti Pulang': 'ungu', 'Cuti Tahunan': 'ungu', 'Belum berjalan': 'abu', 'Tanpa penempatan': 'high',
+  Hadir: 'low', Disetujui: 'low', Aktif: 'low', Terkirim: 'low', Selesai: 'low', Tercapai: 'low', Terdaftar: 'low', Rendah: 'low', 'Dinas Luar': 'low', FPD: 'low', 'Cuti Standby': 'ungu', 'Cuti Pulang': 'ungu', 'Cuti Tahunan': 'ungu', 'Off Day': 'ungu', 'Ganti Shift': 'ungu', 'Belum berjalan': 'abu', 'Tanpa penempatan': 'high',
   Terlambat: 'med', 'Pulang Cepat': 'med', 'Menunggu Atasan': 'med', 'Menunggu HRD': 'med', 'Verifikasi HRD': 'med', 'Akan Habis': 'med', Sedang: 'med', Antri: 'med', Validasi: 'ungu', Draf: 'abu', Berjalan: 'ungu',
   Alfa: 'high', Ditolak: 'high', Habis: 'high', Gagal: 'high', Mendesak: 'high', 'Tidak Terdaftar': 'high', Diakhiri: 'abu', Dibatalkan: 'abu',
   Cuti: 'ungu', Izin: 'ungu', Sakit: 'ungu', Proyek: 'ungu', Standby: 'abu', Libur: 'abu', 'Belum Absen': 'abu', 'Bebas Absen': 'low', 'Tidak masuk': 'med', Terkunci: 'low'

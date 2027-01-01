@@ -236,12 +236,13 @@ CC.A['lokasi.list'] = ({
     var db = CC.env.db, hari = CC.tgl(), aktif = CC.karyawanAktif();
     var lok = db.all('Lokasi_Proyek').map(function (l) {
       var n = aktif.filter(function (k) { var p = CC.penempatanPada(k.id, hari); return p && p.LokasiID === l.id; }).length;
-      return { id: l.id, Nama: l.Nama, Jenis: l.Jenis, Alamat: l.Alamat, Lat: CC.angka(l.Lat), Lng: CC.angka(l.Lng), Radius: CC.angka(l.Radius) || 100, JamMasuk: l.JamMasuk || '08:00', JamPulang: l.JamPulang || '17:00', JamMasuk2: l.JamMasuk2 || '', JamPulang2: l.JamPulang2 || '', Aktif: l.Aktif !== false, jumlah: n, tarifProyek: CC.tarifPada(l.id, 'Proyek', hari), tarifStandby: CC.tarifPada(l.id, 'Standby', hari) };
+      return { id: l.id, Nama: l.Nama, Jenis: l.Jenis, Alamat: l.Alamat, Lat: CC.angka(l.Lat), Lng: CC.angka(l.Lng), Radius: CC.angka(l.Radius) || 100, JamMasuk: l.JamMasuk || '08:00', JamPulang: l.JamPulang || '17:00', JamMasuk2: l.JamMasuk2 || '', JamPulang2: l.JamPulang2 || '', Zona: CC.zonaLok(l), HariKerja: l.HariKerja || '', MasukMerah: l.MasukMerah === true, TidakAbsenLibur: l.TidakAbsenLibur === 'alfa' ? 'alfa' : 'dibayar', OffDayTiap: CC.angka(l.OffDayTiap) || '', Aktif: l.Aktif !== false, jumlah: n, tarifProyek: CC.tarifPada(l.id, 'Proyek', hari), tarifStandby: CC.tarifPada(l.id, 'Standby', hari) };
     });
     if (ctx.u.peran !== 'admin') return { lokasi: lok };
     var nama = function (id) { var l = db.get('Lokasi_Proyek', id); return l ? l.Nama : (id ? '-' : 'Semua lokasi (umum)'); };
     return {
-      lokasi: lok,
+      lokasi: lok, hariKerjaKantor: String(CC.set('HARI_KERJA')),
+      libur: CC.hariLiburSemua().map(function (x) { return { id: x.id, Nama: x.Nama, Tanggal: x.Tanggal, Selesai: x.Selesai || x.Tanggal, Cakupan: x.Cakupan || 'Merah', LokasiID: x.LokasiID || '', berlaku: CC.teksCakupan(x), DibayarGaji: x.DibayarGaji === 'tidak' ? 'tidak' : 'ya', DibayarUM: x.DibayarUM === 'tidak' ? 'tidak' : 'ya' }; }).sort(function (a, b) { return String(b.Tanggal).localeCompare(String(a.Tanggal)); }),
       tarif: db.all('Tarif_Uang_Makan').map(function (t) { var k = t.KaryawanID ? db.get('Karyawan', t.KaryawanID) : null; return { id: t.id, LokasiID: t.LokasiID || '', Lokasi: nama(t.LokasiID), Status: t.Status, Nominal: CC.angka(t.Nominal), BerlakuMulai: t.BerlakuMulai || '', BerlakuSampai: t.BerlakuSampai || '', KaryawanID: t.KaryawanID || '', Karyawan: t.KaryawanID ? (k ? k.Nama : t.KaryawanID) : '' }; }),
       penempatan: aktif.map(function (k) { var p = CC.penempatanPada(k.id, hari); return { KaryawanID: k.id, Nama: k.Nama, Jabatan: k.Jabatan, Divisi: k.Divisi, id: p ? p.id : '', LokasiID: p ? p.LokasiID : '', Lokasi: p ? nama(p.LokasiID) : 'Belum ditempatkan', Status: p ? p.Status : '', TanggalMulai: p ? p.TanggalMulai : '', WajibSelfie: p ? p.WajibSelfie !== false : true, Shift: p ? String(p.Shift || '1') : '', JamShift: p ? (function (j) { return j.JamMasuk + '–' + j.JamPulang; })(CC.jamShift(db.get('Lokasi_Proyek', p.LokasiID), p.Shift)) : '' }; })
     };
@@ -264,9 +265,52 @@ CC.A['lokasi.simpan'] = ({
         throw CC.galat('CONFLICT', 'Masih ada karyawan di Shift 2 lokasi ini. Pindahkan dulu ke Shift 1 lewat Penempatan.', { JamMasuk2: 'Masih dipakai' });
       d.JamMasuk2 = m2; d.JamPulang2 = p2;
     }
+    /* v1.5.12: kolom zona & hari kerja hanya dikirim bila dipakai */
+    var z = CC.ZONA[p.Zona] ? p.Zona : 'WIB', hk = CC.teks(p.HariKerja).split(',').filter(function (x) { return /^[0-6]$/.test(x); }).join(','), mm = p.MasukMerah === true || p.MasukMerah === 'true';
+    if (z !== 'WIB' || (lama && lama.Zona)) d.Zona = z;
+    if (hk || (lama && lama.HariKerja)) d.HariKerja = hk;
+    if (mm || (lama && lama.MasukMerah === true)) d.MasukMerah = mm;
+    var ta = p.TidakAbsenLibur === 'alfa' ? 'alfa' : 'dibayar'; if (ta === 'alfa' || (lama && lama.TidakAbsenLibur)) d.TidakAbsenLibur = ta;
+    var od = Math.round(CC.angka(p.OffDayTiap)); if (od && (od < 2 || od > 60)) throw CC.galat('VALIDATION', 'Jarak Off Day 2–60 hari, atau kosongkan.', { OffDayTiap: '2–60 hari' });
+    if (od || (lama && CC.angka(lama.OffDayTiap))) d.OffDayTiap = od || 0;
     if (p.id) db.update('Lokasi_Proyek', p.id, d); else { d.id = CC.id('LOK'); db.insert('Lokasi_Proyek', [d]); p.id = d.id; }
     CC.audit(ctx, 'simpan_lokasi', 'Lokasi_Proyek', p.id, d);
     return { id: p.id };
+  }
+});
+/* ---------- v1.5.12: hari libur ---------- */
+CC.teksCakupan = function (x) {
+  if (x.Cakupan === 'Semua') return 'Semua lokasi';
+  if (x.Cakupan !== 'Lokasi') return 'Tanggal merah';
+  return String(x.LokasiID || '').split(',').filter(Boolean).map(function (id) { return (CC.env.db.get('Lokasi_Proyek', id) || {}).Nama || id; }).join(', ');
+};
+CC.cekPeriodeLibur = function (mulai, selesai) {
+  for (var ym = mulai.slice(0, 7), i = 0; ym <= selesai.slice(0, 7) && i++ < 13; ym = CC.tambahHari(CC.akhirBulan(ym), 1).slice(0, 7)) if (CC.periodeTerkunci(ym)) throw CC.galat('CONFLICT', 'Payroll ' + CC.namaPeriode(ym) + ' sudah dikunci.');
+};
+CC.A['libur.simpan'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) {
+    CC.wajib(p, ['Nama', 'Tanggal']);
+    var db = CC.env.db, s = p.Selesai || p.Tanggal, cak = ['Merah', 'Semua', 'Lokasi'].indexOf(p.Cakupan) > -1 ? p.Cakupan : 'Merah', lama = p.id ? db.get('Hari_Libur', p.id) : null;
+    if (p.id && !lama) throw CC.galat('NOT_FOUND', 'Hari libur tidak ditemukan.');
+    if (s < p.Tanggal) throw CC.galat('VALIDATION', 'Tanggal selesai sebelum tanggal mulai.', { Selesai: 'Periksa tanggal' });
+    if (CC.selisihHari(p.Tanggal, s) > 60) throw CC.galat('VALIDATION', 'Rentang libur maksimal 60 hari.', { Selesai: 'Periksa tanggal' });
+    var ids = cak === 'Lokasi' ? String(p.LokasiID || '').split(',').filter(function (id) { return id && db.get('Lokasi_Proyek', id); }) : [];
+    if (cak === 'Lokasi' && !ids.length) throw CC.galat('VALIDATION', 'Pilih minimal satu lokasi.');
+    CC.cekPeriodeLibur(p.Tanggal, s); if (lama) CC.cekPeriodeLibur(lama.Tanggal, lama.Selesai || lama.Tanggal);
+    var d = { Nama: CC.teks(p.Nama, 100), Tanggal: p.Tanggal, Selesai: s, Cakupan: cak, LokasiID: ids.join(','), DibayarGaji: p.DibayarGaji === 'tidak' ? 'tidak' : 'ya', DibayarUM: p.DibayarUM === 'tidak' ? 'tidak' : 'ya' };
+    if (lama) db.update('Hari_Libur', p.id, d); else { d.id = CC.id('LBR'); d.Dibuat = CC.tgl(); db.insert('Hari_Libur', [d]); }
+    CC.audit(ctx, 'simpan_hari_libur', 'Hari_Libur', p.id || d.id, d);
+    return { id: p.id || d.id };
+  }
+});
+CC.A['libur.hapus'] = ({
+  roles: ['admin'], tulis: true,
+  fn: function (ctx, p) {
+    var x = CC.env.db.get('Hari_Libur', p.id); if (!x) throw CC.galat('NOT_FOUND', 'Hari libur tidak ditemukan.');
+    CC.cekPeriodeLibur(x.Tanggal, x.Selesai || x.Tanggal);
+    CC.env.db.remove('Hari_Libur', p.id); CC.audit(ctx, 'hapus_hari_libur', 'Hari_Libur', p.id, x);
+    return { ok: true };
   }
 });
 CC.A['tarif.simpan'] = ({
